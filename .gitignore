@@ -25,3 +25,5 @@ lab1/server
 .idea/
 *.swp
 .DS_Store
+
+*.bin
