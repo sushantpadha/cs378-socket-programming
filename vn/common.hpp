@@ -10,17 +10,57 @@
 #include <stdexcept>
 #include <cstring>
 #include <iostream>
+#include <chrono>
 
-namespace vn
-{
+// logging stuff
+#define LOG_OUT(...) (fprintf(stdout, __VA_ARGS__), fputc('\n', stdout))
+#define LOG_ERR(...) (fprintf(stderr, "[ERR] " __VA_ARGS__), fputc('\n', stderr))
+#define LOG_INF(...) (fprintf(stderr, "[INF] " __VA_ARGS__), fputc('\n', stderr))
+
+#ifdef DEBUG
+#define LOG_DBG(...) (fprintf(stderr, "[DBG] " __VA_ARGS__), fputc('\n', stderr))
+#else
+#define LOG_DBG(...) ((void)0)
+#endif
+
+namespace vn {
+    sockaddr_in make_address(const std::string& ip, uint16_t port) {
+        sockaddr_in a{0};
+        a.sin_family = AF_INET;
+        a.sin_port = htons(port);
+        int err = inet_pton(AF_INET, ip.c_str(), &a.sin_addr);
+        if (err != 1) {
+            throw std::runtime_error("Invalid IP address (" + ip + "): " + std::string(strerror(errno)));
+        }
+        return a;
+    }
+
     using letter_t = char;
     using cost_t = uint16_t;
     using seqno_t = uint32_t;
 
     using port_t = uint16_t;
-    using addr_t = sockaddr_in;
+    using sockaddr_t = sockaddr_in;
+    using addr_t = in_addr;
 
-    constexpr int  MAX_NODES = 26;
-    constexpr port_t ON_PORT = 5000;
+    struct nginfo_t {
+        static constexpr cost_t   NO_LINK = std::numeric_limits<cost_t>::max();
+        static constexpr letter_t NO_ID   = 0;
 
+        letter_t id{NO_ID};
+        sockaddr_t addr{0};
+        cost_t cost{NO_LINK};
+
+        nginfo_t() {};
+        nginfo_t(letter_t id, sockaddr_t addr, cost_t cost) : id(id), addr(addr), cost(cost) {}
+        nginfo_t(letter_t id, const std::string& ip, port_t port, cost_t cost) : id(id), addr(make_address(ip, port)), cost(cost) {}
+    };
+
+    using nginfo_list_t = std::vector<nginfo_t>;
+
+    using clock_t = std::chrono::steady_clock;
+    using duration_t = clock_t::duration;
+    using time_point_t = clock_t::time_point;
+    using seconds_t = std::chrono::seconds;
+    using microseconds_t = std::chrono::microseconds;
 } // namespace VN
