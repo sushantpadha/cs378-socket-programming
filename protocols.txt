@@ -1,0 +1,18 @@
+--- CONNECT ---
+TCP
+
+| IP (4B) | UDPport (2B) |
+
+--- LINK STATE ---
+TCP
+
+| count=n (1B) [ | letter (1B) | ip (4B) | port (2B) | cost (2B) | ] (repeated n times)
+
+count=n then I need 1+9n <= 300
+
+--- LSP ---
+UDP repeat 2-3x
+
+| originLetter (1B) | seqno (4B) | count=n (1B) [ | letter (1B) | cost (2B) | ] (repeated n times)
+
+count=n then I need 6+3n <= 26*3 + 6 <= 100

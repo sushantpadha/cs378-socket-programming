@@ -5,8 +5,9 @@ Code for the CS378 networks socket programming labs.
 ## TODO
 
 ### protocol
-Specify protocol for CONNECT, LINK-STATE, LSP in `info/protocols.txt`
+Specify protocol for CONNECT, LINK-STATE, LSP in `protocols.txt`
 - Byte layouts for CONNECT, LINK-STATE, LSP (field, size, byte order)
+    - DONE
 
 ### ON
 Write ON in Python
@@ -18,6 +19,8 @@ Write ON in Python
     - VN readable: read CONNECT message if possible, update label->(ip,port,socket)
     - If all VNs connected for the first time: Send LINK-STATE to each VN
     - On timeout: If mtime changed, reparse, rebuild topology, resend LINK-STATE packets
+
+Note: Do nice error handling, ensure no leaks, ensure partial reads are handled (ADVANCED)
 
 ### VN
 Write VN in C++
@@ -34,6 +37,8 @@ Write VN in C++
         - else drop
     - Periodic (20s): own seq++, resend own LSP
     - Periodic (40s): print full graph
+
+Note: Do nice error handling, ensure no leaks, ensure partial reads are handled (ADVANCED)
 
 ## Layout
 
