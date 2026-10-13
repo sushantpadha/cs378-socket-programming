@@ -32,12 +32,6 @@ namespace vn {
             put_raw(reinterpret_cast<const uint8_t*>(&sa.sin_port), sizeof(sa.sin_port));
         }
 
-        void put_nginfo_t(const nginfo_t& ng) {
-            put<uint8_t>(ng.id);
-            put_sockaddr(ng.addr);
-            put<cost_t>(ng.cost);
-        }
-
         void put_costinfo_t(const costinfo_t& ci) {
             put<uint8_t>(ci.id);
             put<cost_t>(ci.cost);
@@ -79,11 +73,16 @@ namespace vn {
         }
 
         nginfo_t get_nginfo_t() {
-            return {static_cast<letter_t>(get<uint8_t>()), get<cost_t>(), get_sockaddr()};
+            const auto id = static_cast<letter_t>(get<uint8_t>());
+            const auto sockaddr = get_sockaddr();
+            const auto cost = get<cost_t>();
+            return {id, cost, sockaddr};
         }
 
         costinfo_t get_costinfo_t() {
-            return {static_cast<letter_t>(get<uint8_t>()), get<cost_t>()};
+            const auto id = static_cast<letter_t>(get<uint8_t>());
+            const auto cost = get<cost_t>();
+            return {id, cost};
         }
 
         size_t remaining() const { return cap_ - pos_; }

@@ -21,8 +21,7 @@ namespace vn {
         w.put<seqno_t>(lsp.seqno);
         w.put<uint8_t>(lsp.costs.size());
         for (auto& c : lsp.costs) {
-            w.put<uint8_t>(c.id);
-            w.put<cost_t>(c.cost);
+            w.put_costinfo_t(c);
         }
     }
 
@@ -34,8 +33,12 @@ namespace vn {
         if (n > MAX_NODES)
             throw std::runtime_error("Found count=" + std::to_string(n) + " > " + std::to_string(MAX_NODES) + " in link state packet!");
         try {
-            for(size_t i = 0; i < n; i++)
-                nginfos.push_back(r.get_nginfo_t());
+            for(size_t i = 0; i < n; i++) {
+                const auto ng = r.get_nginfo_t();
+                if (letter_idx(ng.id) >= MAX_NODES)
+                    throw std::runtime_error("Found letter=" + std::to_string(ng.id) + " >= " + std::to_string(MAX_NODES));
+                nginfos.push_back(ng);
+            }
         } catch (const std::exception& e) {
             throw std::runtime_error("Failed to parse LINK-STATE packet: " + std::string(e.what()));
         }
@@ -52,8 +55,12 @@ namespace vn {
         if (n > MAX_NODES)
             throw std::runtime_error("Found count=" + std::to_string(n) + " > " + std::to_string(MAX_NODES) + " in LSP packet!");
         try {
-            for(size_t i = 0; i < n; i++)
-                lsp.costs.push_back(r.get_costinfo_t());
+            for(size_t i = 0; i < n; i++) {
+                const auto ci = r.get_costinfo_t();
+                if (letter_idx(ci.id) >= MAX_NODES)
+                    throw std::runtime_error("Found letter=" + std::to_string(ci.id) + " >= " + std::to_string(MAX_NODES));
+                lsp.costs.push_back(ci);
+            }
         } catch (const std::exception& e) {
             throw std::runtime_error("Failed to parse LSP packet: " + std::string(e.what()));
         }

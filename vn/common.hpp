@@ -12,6 +12,9 @@
 #include <iostream>
 #include <chrono>
 #include <map>
+#include <array>
+#include <limits>
+#include <algorithm>
 
 #include "config.hpp"
 
@@ -64,14 +67,8 @@ namespace vn {
         nginfo_t(letter_t id, cost_t cost, sockaddr_t addr) : costinfo_t(id, cost), addr(addr) {}
     };
 
-    // struct sainfo_t {
-    //     letter_t id{NO_ID};
-    //     sockaddr_t addr{0};
-    // };
-
     using nginfo_list_t = std::vector<nginfo_t>;
     using costinfo_list_t = std::vector<costinfo_t>;
-    // using sainfo_list_t = std::vector<sainfo_t>;
     using sainfo_map_t = std::map<letter_t, sockaddr_t>;
     using graph_t = std::array<std::array<cost_t, MAX_NODES>, MAX_NODES>;
 

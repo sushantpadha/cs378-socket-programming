@@ -12,7 +12,7 @@ struct Options {
 };
 
 inline void print_usage() {
-    std::cout << "Usage: ./client <my_ip> <my_port> <on_ip> [<on_port>]" << std::endl;
+    std::cout << "Usage: ./vn <my_ip> <my_port> <on_ip> [<on_port>]" << std::endl;
 }
 
 Options parse_args(int argc, char** argv) {
@@ -57,7 +57,8 @@ int main(int argc, char** argv) {
     }
 
     // select loop
-    auto next_deadline = vn::clock_t::now() + vn::seconds_t(vn::AGE_TIMEOUT_SECONDS);
+    auto next_lsp   = vn::clock_t::now() + vn::LSP_PERIOD;
+    auto next_print = vn::clock_t::now() + vn::PRINT_PERIOD;
     bool reading = true;
     while (reading)
     {
@@ -69,9 +70,10 @@ int main(int argc, char** argv) {
         FD_SET(on_sock.fd(), &rfds);
 
         // setup timeval
-        auto now = vn::clock_t::now();
-        auto wait = std::max(next_deadline - now, vn::duration_t(0));
-        auto tv = vn::get_timeval(wait);
+        auto now  = vn::clock_t::now();
+        auto next = std::min(next_lsp, next_print);
+        auto wait = std::max(next - now, vn::duration_t(0));
+        auto tv   = vn::get_timeval(wait);
         
         // select
         int n = select(maxfd + 1, &rfds, NULL, NULL, &tv);
@@ -113,6 +115,21 @@ int main(int argc, char** argv) {
             } catch (std::exception& e) {
                 printf("[ERROR] Failed to read from VN: %s\n", e.what());
             }
+        }
+
+        // time outs
+        now = vn::clock_t::now();
+
+        if (now >= next_lsp) {
+            st.send_own_lsp();
+            next_lsp += vn::LSP_PERIOD;
+            if (next_lsp <= now) next_lsp = now + vn::LSP_PERIOD; // deal with missed timeouts
+        }
+
+        if (now >= next_print) {
+            st.print_graph();
+            next_print += vn::PRINT_PERIOD;
+            if (next_print <= now) next_print = now + vn::PRINT_PERIOD;
         }
     }
     

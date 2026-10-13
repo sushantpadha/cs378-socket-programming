@@ -55,7 +55,7 @@ namespace vn {
             LOG_INF("[tcp %d] connected to %s:%d", fd(), addr2str(&addr).c_str(), ntohs(addr.sin_port));
         }
 
-        size_t send_all(const uint8_t* buf, size_t buflen) noexcept {
+        bool send_all(const uint8_t* buf, size_t buflen) noexcept {
             size_t sent = 0;
             while (sent < buflen) {
                 ssize_t n = send(fd(), buf + sent, buflen - sent, 0);
@@ -83,11 +83,6 @@ namespace vn {
                 if (n == 0)
                     break;
                 read += n;
-                if (read > buflen){
-                    LOG_ERR("[tcp %d] failed to read bytes (read=%d > buflen=%d) from %s:%d",
-                        fd(), (int)n, buflen, addr2str(&addr_).c_str(), ntohs(addr_.sin_port));
-                    return false;
-                }
             }
             *len = read;
             return true;
@@ -121,7 +116,7 @@ namespace vn {
         }
 
         bool send_to(const uint8_t* buf, size_t buflen, const sockaddr_t* addr) noexcept {
-            ssize_t n = sendto(fd(), buf, buflen, 0, (sockaddr*)&addr, sizeof(sockaddr_t));
+            ssize_t n = sendto(fd(), buf, buflen, 0, (sockaddr*)addr, sizeof(sockaddr_t));
             if ((int)n < 0 || (size_t)n != buflen) {
                 LOG_ERR("[udp %d] failed to send %zu bytes (n=%d) to %s:%d: %s", fd(), buflen, static_cast<int>(n), addr2str(addr).c_str(), ntohs(addr->sin_port), strerror(errno));
                 return false;
@@ -132,9 +127,9 @@ namespace vn {
         // ! assume total reads and size <= buflen
         // TODO: make this buffer for partial reads... need to handle actual dropping off vs partial but eventually correct read
         bool read_from(uint8_t* buf, size_t buflen, size_t* len, sockaddr_t* addr) noexcept {
-            const socklen_t sizeof_addr = sizeof(sockaddr_t);
+            socklen_t sizeof_addr = sizeof(sockaddr_t);
 
-            ssize_t n = recvfrom(fd(), buf, buflen, 0, (sockaddr*)&addr, (socklen_t*)&sizeof_addr);
+            ssize_t n = recvfrom(fd(), buf, buflen, 0, (sockaddr*)addr, (socklen_t*)&sizeof_addr);
             if (n < 0) {
                 LOG_ERR("[udp %d] failed to read bytes (n=%d) from %s:%d: %s", fd(), n, addr2str(addr).c_str(), ntohs(addr->sin_port), strerror(errno));
                 return false;
