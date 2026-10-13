@@ -4,18 +4,13 @@
 #include "codec.hpp"
 
 namespace vn {
-    static constexpr size_t CONNECT_MSGLEN = 6;
-    static constexpr size_t LINK_STATE_MSGLEN_CONST = 1;
-    static constexpr size_t LINK_STATE_MSGLEN_FACTOR = 9;
-    static constexpr size_t LSP_MSGLEN_CONST = 6;
-    static constexpr size_t LSP_MSGLEN_FACTOR = 3;
-
-    void make_connect(const sockaddr_t& sa, uint8_t* buf, size_t buflen) {
+    size_t make_connect(const sockaddr_t& sa, uint8_t* buf, size_t buflen) {
         Writer w(buf, buflen);
         w.put_sockaddr(sa);
+        return w.len();
     }
 
-    void make_lsp(const lsp_info_t& lsp, uint8_t* buf, size_t buflen) {
+    size_t make_lsp(const lsp_info_t& lsp, uint8_t* buf, size_t buflen) {
         Writer w(buf, buflen);
         w.put<uint8_t>(lsp.origin);
         w.put<seqno_t>(lsp.seqno);
@@ -23,6 +18,7 @@ namespace vn {
         for (auto& c : lsp.costs) {
             w.put_costinfo_t(c);
         }
+        return w.len();
     }
 
     // throws on error!
@@ -30,8 +26,6 @@ namespace vn {
         Reader r(buf, buflen);
         nginfo_list_t nginfos;
         auto n = r.get<uint8_t>(); // get 1B count
-        if (n > MAX_NODES)
-            throw std::runtime_error("Found count=" + std::to_string(n) + " > " + std::to_string(MAX_NODES) + " in link state packet!");
         try {
             for(size_t i = 0; i < n; i++) {
                 const auto ng = r.get_nginfo_t();
@@ -45,15 +39,26 @@ namespace vn {
         return nginfos;
     }
 
+    // reads one framed LINK-STATE off the ON socket; throws on error/EOF
+    nginfo_list_t recv_link_state(TcpSocket& s, uint8_t* buf, size_t buflen) {
+        if (!s.read_exact(buf, 1)) throw std::runtime_error("ON connection lost!");
+        size_t n = static_cast<size_t>(buf[0]);
+        if (n > MAX_NODES) throw std::runtime_error("bad LINK-STATE count");
+        size_t len = 1 + 9 * n;
+        if (len > buflen) throw std::runtime_error("LINK-STATE too big");
+        if (!s.read_exact(buf + 1, len - 1)) throw std::runtime_error("ON connection lost!");
+        return parse_link_state(buf, len);
+    }
+
     // throws on error!
-    lsp_info_t parse_lsp(uint8_t* buf, size_t buflen) {
-        Reader r(buf, buflen);
+    lsp_info_t parse_lsp(uint8_t* buf, size_t len) {
+        Reader r(buf, len);
         lsp_info_t lsp;
         lsp.origin = static_cast<letter_t>(r.get<uint8_t>());
+        if (letter_idx(lsp.origin) >= MAX_NODES)
+            throw std::runtime_error("Invalid origin: " + std::to_string(lsp.origin));
         lsp.seqno = r.get<seqno_t>();
         auto n = r.get<uint8_t>(); // get 1B count
-        if (n > MAX_NODES)
-            throw std::runtime_error("Found count=" + std::to_string(n) + " > " + std::to_string(MAX_NODES) + " in LSP packet!");
         try {
             for(size_t i = 0; i < n; i++) {
                 const auto ci = r.get_costinfo_t();

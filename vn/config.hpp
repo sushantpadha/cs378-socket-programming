@@ -9,4 +9,5 @@ namespace vn {
     constexpr auto PRINT_PERIOD = 40s;
     constexpr uint16_t   ON_PORT = 5000;
     constexpr int LSP_REPS = 3;
+    constexpr int FLOOD_REPS = 2;
 }

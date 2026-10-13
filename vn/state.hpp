@@ -1,14 +1,14 @@
 #pragma once
 #include "common.hpp"
 #include "utils.hpp"
+#include "base_socket.hpp"
+#include "messages.hpp"
 
 namespace vn {
     struct State {
-        sockaddr_t my_sa;
-        TcpSocket& on_sock;
         UdpSocket& udp_sock;
 
-        letter_t my_id{-1};
+        letter_t my_id{NO_ID};
         seqno_t my_seqno{0};
         sainfo_map_t nbrs;
         std::array<seqno_t, MAX_NODES> seqnos{};
@@ -19,14 +19,7 @@ namespace vn {
         uint8_t cached_lsp_buf[1024];
         size_t cached_lsp_len = 0;
 
-        State(sockaddr_t sa, TcpSocket& _on_sock, UdpSocket& _udp_sock) : my_sa(sa), on_sock(_on_sock), udp_sock(_udp_sock) {
-            nbrs.clear();
-            for (size_t i = 0; i < MAX_NODES; i++) {
-                for (size_t j = 0; j < MAX_NODES; j++) {
-                    graph[i][j] = 0;
-                }
-            }
-        }
+        State(UdpSocket& _udp_sock) : udp_sock(_udp_sock) {}
 
         void reset_link_state() {
             // delete neighbour list + self row in cost graph
@@ -40,25 +33,35 @@ namespace vn {
         void on_link_state(const nginfo_list_t& nginfos) {
             LOG_INF("[state] parsed link state; processing...");
 
-            reset_link_state();
-            size_t my_idx = -1;
-
-            // find self idx
+            // find self id
             for (auto& nginfo : nginfos) {
                 if (nginfo.cost == 0) {
                     my_id = nginfo.id;
                     LOG_INF("[state] set my_id to %c", my_id);
-                    continue;
+                    break;
                 }
             }
+            
+            if (my_id == NO_ID || letter_idx(my_id) >= MAX_NODES) {
+                LOG_ERR("[state] no valid self in link state");
+                return;
+            }
+
+            size_t my_idx = vn::letter_idx(my_id);
+            reset_link_state();
 
             // update cost graph + neigbour list
             for (auto& nginfo : nginfos) {
                 size_t idx = vn::letter_idx(nginfo.id);
+                if (idx == my_idx || nginfo.cost == 0)
+                    continue;
                 nbrs[nginfo.id] = nginfo.addr;
                 graph[idx][my_idx] = graph[my_idx][idx] = nginfo.cost;
             }
             update_num_nodes();
+
+            // print link-state
+            print_link_state(nginfos);
 
             // inc seq no and send LSP
             send_own_lsp();
@@ -66,12 +69,15 @@ namespace vn {
 
         void on_lsp(const lsp_info_t& lsp, const uint8_t* buf, size_t n, const sockaddr_t* except) {
             // check seqno + origin
-            if (lsp.seqno <= seqnos[vn::letter_idx(lsp.origin)] || lsp.origin == my_id)
+            const auto origin_idx = letter_idx(lsp.origin);
+            if (lsp.seqno <= seqnos[origin_idx] || lsp.origin == my_id)
                 return;
 
-            // update my state -- only graph + seqno
-            seqnos[vn::letter_idx(lsp.origin)] = lsp.seqno;
-            size_t origin_idx = vn::letter_idx(lsp.origin);
+            // update state -- only graph + seqno
+            seqnos[origin_idx] = lsp.seqno;
+            for (size_t i = 0; i < MAX_NODES; i++) {
+                graph[i][origin_idx] = graph[origin_idx][i] = 0;
+            }
 
             for (auto& costinfo : lsp.costs) {
                 size_t idx = vn::letter_idx(costinfo.id);
@@ -84,6 +90,15 @@ namespace vn {
         }
 
         void send_own_lsp() {
+            if (my_id == NO_ID || letter_idx(my_id) >= MAX_NODES) {
+                LOG_INF("[state] not sending LSP since my_id is invalid");
+                return;
+            }
+            if (nbrs.empty()) {
+                LOG_INF("[state] not sending LSP since nbrs is empty");
+                return;
+            }
+
             my_seqno++;
             LOG_INF("[state] sending LSP @ seqno=%d; %d times", my_seqno, LSP_REPS);
             _update_lsp_cache();
@@ -96,47 +111,69 @@ namespace vn {
         }
 
         void flood(const uint8_t* buf, size_t n, const sockaddr_t* except) {
-            for(auto& [id, addr] : nbrs) {
-                if (addr_cmp(&addr, except))
-                    continue;
-                udp_sock.send_to(buf, n, &addr);
-            }
+            for(int i = 0; i < FLOOD_REPS; i++)
+                for(auto& [id, addr] : nbrs) {
+                    if (addr_cmp(&addr, except))
+                        continue;
+                    udp_sock.send_to(buf, n, &addr);
+                }
         }
 
         void print_graph() {
-            // print every cell as dd and print a header row with letter names A through Z
-            printf("  ");
-            for (size_t i = 1; i < num_nodes; i++) {
-                printf("%c ", static_cast<letter_t>('A' + i));
-            }
-            printf("\n");
+            if (num_nodes < 2) return;
+            const auto do_labels = true;
 
-            for (size_t i = 0; i < num_nodes; i++) {
-                printf("%c ", static_cast<letter_t>('A' + i));
-                for (size_t j = i + 1; j < num_nodes; j++) {
-                    printf("%2d ", graph[i][j]==NO_LINK ? -1 : graph[i][j]);
+            auto _print_cost = [](cost_t cost) {
+                if (cost == NO_LINK)
+                    return printf("-1\t");
+                if (cost == 0)
+                    return printf("-1\t");
+                return printf("%2d\t", cost);
+            };
+
+            // print every cell as dd and print a header row with letter names A through Z
+            if (do_labels) {
+                printf("  \t");
+                for (size_t i = 1; i < num_nodes; i++) {
+                    printf("%c \t", static_cast<letter_t>('A' + i));
                 }
                 printf("\n");
             }
+
+            for (size_t i = 0; i < num_nodes - 1; i++) {
+                if (do_labels) printf("%c \t", static_cast<letter_t>('A' + i));
+                for (size_t j = i + 1; j < num_nodes; j++) {
+                    _print_cost(graph[i][j]);
+                }
+                printf("\n");
+            }
+        }
+
+        void print_link_state(const nginfo_list_t& nglist) {
+            printf("LINK-STATE: ");
+            for (auto& nginfo : nglist) {
+                printf("%c=%d; ", nginfo.id, nginfo.cost);
+            }
+            printf("\n");
+            for (auto& nginfo : nglist) {
+                printf("%c @ %s; ", nginfo.id, addr2str(&nginfo.addr).c_str());
+            }
+            printf("\n");
         }
 
         // update cached lsp
         void _update_lsp_cache() {
             costinfo_list_t costs;
 
-            // go over costs for my letter id, add all those costs to the list whose mapping is in nbrs
             const auto& row = graph[letter_idx(my_id)];
-            for(size_t idx = 0; idx < MAX_NODES; idx++) {
-                if (row[idx] == NO_LINK)
-                    continue;
-                auto it = nbrs.find('A'+idx);
-                if (it != nbrs.end())
-                    costs.push_back({static_cast<letter_t>('A'+idx), row[idx]});
+            for (auto& [id, sa] : nbrs) {
+                const auto c = row[letter_idx(id)];
+                if (c != 0 && c != NO_LINK)
+                    costs.push_back({id, row[letter_idx(id)]});
             }
 
             cached_lsp = {my_id, my_seqno, costs};
-            cached_lsp_len = LSP_MSGLEN_CONST + LSP_MSGLEN_FACTOR * cached_lsp.costs.size();
-            make_lsp(cached_lsp, cached_lsp_buf, sizeof(cached_lsp_buf));
+            cached_lsp_len = make_lsp(cached_lsp, cached_lsp_buf, sizeof(cached_lsp_buf));
         }
 
         void update_num_nodes() {

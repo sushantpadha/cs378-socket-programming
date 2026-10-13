@@ -24,14 +24,6 @@ namespace vn {
         Fd& operator=(Fd&&) = delete;
 
         int get() const { return fd_; }
-
-        // Fd (Fd&& o) noexcept {
-        //     fd = o.fd;
-        //     o.fd = -1;
-        // }
-        // Fd& operator=(Fd&& o) {
-        //     std::swap(fd, o.fd);
-        // }
     };
 
     // RAII class for sockets
@@ -52,16 +44,16 @@ namespace vn {
                 throw std::runtime_error("Failed to connect to server: " + std::string(strerror(errno)));
             }
             addr_ = addr;
-            LOG_INF("[tcp %d] connected to %s:%d", fd(), addr2str(&addr).c_str(), ntohs(addr.sin_port));
+            LOG_INF("[tcp %d] connected to %s", fd(), addr2str(&addr).c_str());
         }
 
-        bool send_all(const uint8_t* buf, size_t buflen) noexcept {
+        // send exactly len bytes from buf
+        bool send_exact(const uint8_t* buf, size_t len) noexcept {
             size_t sent = 0;
-            while (sent < buflen) {
-                ssize_t n = send(fd(), buf + sent, buflen - sent, 0);
+            while (sent < len) {
+                ssize_t n = send(fd(), buf + sent, len - sent, 0);
                 if (n < 0) {
-                    LOG_ERR("[tcp %d] failed to send %zu bytes (n=%d) to %s:%d: %s",
-                        fd(), buflen, n, addr2str(&addr_).c_str(), ntohs(addr_.sin_port), strerror(errno));
+                    LOG_ERR("[tcp %d] failed to send %zu bytes (n=%zd) to %s: %s", fd(), len, n, addr2str(&addr_).c_str(), strerror(errno));
                     return false;
                 }
                 sent += n;
@@ -69,29 +61,21 @@ namespace vn {
             return true;
         }
 
+        // read (blocking!) exactly len bytes into buf
         // ! assume total reads and size <= buflen
-        // TODO: make this buffer for partial reads... need to handle actual dropping off vs partial but eventually correct read
-        bool read_all(uint8_t* buf, size_t buflen, size_t* len) noexcept {
-            size_t read = 0;
-            while (read < buflen) {
-                ssize_t n = recv(fd(), buf+read, buflen-read, 0);
-                if (n < 0) {
-                    LOG_ERR("[tcp %d] failed to read bytes (n=%d) from %s:%d: %s",
-                        fd(), n, addr2str(&addr_).c_str(), ntohs(addr_.sin_port), strerror(errno));
+        // TODO: make this nonblocking + buffer for partial reads... need to handle actual dropping off vs partial but eventually correct read
+        bool read_exact(uint8_t* buf, size_t len) noexcept {
+            size_t got = 0;
+            while (got < len) {
+                ssize_t n = recv(fd(), buf + got, len - got, 0);
+                if (n <= 0) {
+                    if (n<0) LOG_ERR("[tcp %d] read failed: wanted %zu bytes, got=%ld: %s", fd(), len, got, strerror(errno));
+                    else LOG_INF("[tcp %d] peer closed: wanted %zu bytes, got=%ld", fd(), len, got);
                     return false;
                 }
-                if (n == 0)
-                    break;
-                read += n;
+                got += n;
             }
-            *len = read;
             return true;
-        }
-
-        // TODO: use this to allow partial reads?
-        void set_nonblocking() {
-            // TODO
-            LOG_INF("[tcp %d] set nonblocking", fd());
         }
     };
 
@@ -112,13 +96,13 @@ namespace vn {
             if (::bind(fd(), (sockaddr*)&addr, sizeof(addr)) < 0) {
                 throw std::runtime_error("Failed to bind to socket: " + std::string(strerror(errno)));
             }
-            LOG_INF("[udp %d] bound to %s:%d", fd(), addr2str(&addr).c_str(), ntohs(addr.sin_port));
+            LOG_INF("[udp %d] bound to %s", fd(), addr2str(&addr).c_str());
         }
 
         bool send_to(const uint8_t* buf, size_t buflen, const sockaddr_t* addr) noexcept {
             ssize_t n = sendto(fd(), buf, buflen, 0, (sockaddr*)addr, sizeof(sockaddr_t));
             if ((int)n < 0 || (size_t)n != buflen) {
-                LOG_ERR("[udp %d] failed to send %zu bytes (n=%d) to %s:%d: %s", fd(), buflen, static_cast<int>(n), addr2str(addr).c_str(), ntohs(addr->sin_port), strerror(errno));
+                LOG_ERR("[udp %d] send failed: wanted %zu bytes, sent %zd to %s: %s", fd(), buflen, n, addr2str(addr).c_str(), strerror(errno));
                 return false;
             }
             return true;
@@ -131,7 +115,7 @@ namespace vn {
 
             ssize_t n = recvfrom(fd(), buf, buflen, 0, (sockaddr*)addr, (socklen_t*)&sizeof_addr);
             if (n < 0) {
-                LOG_ERR("[udp %d] failed to read bytes (n=%d) from %s:%d: %s", fd(), n, addr2str(addr).c_str(), ntohs(addr->sin_port), strerror(errno));
+                LOG_ERR("[udp %d] read failed: (n=%zd) from %s: %s", fd(), n, addr2str(addr).c_str(), strerror(errno));
                 return false;
             }
             *len = n;

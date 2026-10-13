@@ -47,11 +47,11 @@ int main(int argc, char** argv) {
     on_sock.connect(on_addr);
 
     // my state
-    vn::State st{my_addr, on_sock, udp_sock};
+    vn::State st{udp_sock};
 
     // send connect
-    vn::make_connect(my_addr, msg_buf, MSG_BUFLEN);
-    if ( !on_sock.send_all(msg_buf, vn::CONNECT_MSGLEN) ) {
+    const auto len = vn::make_connect(my_addr, msg_buf, MSG_BUFLEN);
+    if ( !on_sock.send_exact(msg_buf, len) ) {
         LOG_ERR("Failed to send CONNECT message to ON!");
         exit(1);
     }
@@ -59,8 +59,7 @@ int main(int argc, char** argv) {
     // select loop
     auto next_lsp   = vn::clock_t::now() + vn::LSP_PERIOD;
     auto next_print = vn::clock_t::now() + vn::PRINT_PERIOD;
-    bool reading = true;
-    while (reading)
+    while (true)
     {
         // setup fd set
         fd_set rfds;
@@ -87,15 +86,14 @@ int main(int argc, char** argv) {
         if (FD_ISSET(on_sock.fd(), &rfds)) {
             try {
                 // read link state
-                size_t len;
-                if (!on_sock.read_all(msg_buf, MSG_BUFLEN, &len))
-                    throw std::runtime_error("read_all failed");
-                auto nglist = vn::parse_link_state(msg_buf, len);
+                auto nglist = vn::recv_link_state(on_sock, msg_buf, MSG_BUFLEN);
 
                 st.on_link_state(nglist);
 
             } catch (std::exception& e) {
-                printf("[ERROR] Failed to read from ON: %s\n", e.what());
+                LOG_ERR("Failed to read from ON: %s", e.what());
+                LOG_ERR("Killing process");
+                exit(1);
             }
         }
 
@@ -113,7 +111,7 @@ int main(int argc, char** argv) {
                 st.on_lsp(lsp, msg_buf, len, &recv_from);
 
             } catch (std::exception& e) {
-                printf("[ERROR] Failed to read from VN: %s\n", e.what());
+                LOG_ERR("Failed to read from UDP: %s", e.what());
             }
         }
 

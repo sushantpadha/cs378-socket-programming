@@ -3,7 +3,7 @@
 
 namespace vn {
     inline timeval get_timeval(duration_t dur) {
-        timeval tv{0};
+        timeval tv{};
         tv.tv_sec = std::chrono::duration_cast<seconds_t>(dur).count();
         tv.tv_usec = std::chrono::duration_cast<microseconds_t>(dur % seconds_t(1)).count();
         return tv;
@@ -14,17 +14,13 @@ namespace vn {
 
     // utilities
     
-    // ! define this overload on top lol
-    std::string addr2str(const addr_t* addr) {
-        char buf[INET_ADDRSTRLEN];
-        if (inet_ntop(AF_INET, addr, buf, INET_ADDRSTRLEN) == nullptr) {
+    std::string addr2str(const sockaddr_t* addr) {
+        char buf[INET_ADDRSTRLEN + 7];
+        if (inet_ntop(AF_INET, &addr->sin_addr, buf, INET_ADDRSTRLEN) == nullptr) {
             throw std::runtime_error("Failed to convert address to string: " + std::string(strerror(errno)));
         }
+        snprintf(buf + strlen(buf), 7, ":%d", ntohs(addr->sin_port));
         return std::string(buf);
-    }
-
-    std::string addr2str(const sockaddr_t* addr) {
-        return addr2str(reinterpret_cast<const addr_t*>(&addr->sin_addr));
     }
 
     size_t letter_idx(letter_t c) {

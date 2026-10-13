@@ -11,31 +11,36 @@ namespace vn {
     public:
         Writer(uint8_t* buf, size_t cap) : buf_(buf), cap_(cap) {}
         template <std::unsigned_integral T>
-        void put(T v) {
+        size_t put(T v) {
             if (pos_ + sizeof(T) > cap_) throw std::runtime_error("Writer overflow");
             if constexpr (sizeof(T) == 2)       v = htons(v);
             else if constexpr (sizeof(T) == 4)  v = htonl(v);
             static_assert(sizeof(T) <= 4, "no 64-bit fields in this protocol");
 
             std::memcpy(buf_ + pos_, &v, sizeof(T));
-            pos_ += sizeof(T);
+            return (pos_ += sizeof(T));
         }
 
-        void put_raw(const uint8_t* v, size_t len) {
+        size_t put_raw(const uint8_t* v, size_t len) {
             if (pos_ + len > cap_) throw std::runtime_error("Writer overflow");
             std::memcpy(buf_ + pos_, v, len);
             pos_ += len;
+            return pos_;
         }
 
-        void put_sockaddr(const sockaddr_t& sa) {
+        size_t put_sockaddr(const sockaddr_t& sa) {
             put_raw(reinterpret_cast<const uint8_t*>(&sa.sin_addr.s_addr), sizeof(sa.sin_addr.s_addr));
             put_raw(reinterpret_cast<const uint8_t*>(&sa.sin_port), sizeof(sa.sin_port));
+            return pos_;
         }
 
-        void put_costinfo_t(const costinfo_t& ci) {
+        size_t put_costinfo_t(const costinfo_t& ci) {
             put<uint8_t>(ci.id);
             put<cost_t>(ci.cost);
+            return pos_;
         }
+
+        size_t len() const { return pos_; }
     };
 
     // helper for reading message
@@ -83,12 +88,6 @@ namespace vn {
             const auto id = static_cast<letter_t>(get<uint8_t>());
             const auto cost = get<cost_t>();
             return {id, cost};
-        }
-
-        size_t remaining() const { return cap_ - pos_; }
-
-        void get_remaining(uint8_t* buf) {
-            get_raw(buf, remaining());
         }
     };
 }

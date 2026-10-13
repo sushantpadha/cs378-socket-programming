@@ -31,7 +31,7 @@
 
 namespace vn {
     sockaddr_in make_address(const std::string& ip, uint16_t port) {
-        sockaddr_in a{0};
+        sockaddr_in a{};
         a.sin_family = AF_INET;
         a.sin_port = htons(port);
         int err = inet_pton(AF_INET, ip.c_str(), &a.sin_addr);
@@ -61,7 +61,7 @@ namespace vn {
     };
 
     struct nginfo_t : costinfo_t {
-        sockaddr_t addr{0};
+        sockaddr_t addr{};
 
         nginfo_t() {};
         nginfo_t(letter_t id, cost_t cost, sockaddr_t addr) : costinfo_t(id, cost), addr(addr) {}
