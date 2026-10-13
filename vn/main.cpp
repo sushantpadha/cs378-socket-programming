@@ -12,19 +12,26 @@ struct Options {
 };
 
 inline void print_usage() {
-    std::cout << "Usage: ./vn <my_ip> <my_port> <on_ip> [<on_port>]" << std::endl;
+    std::cout << "Usage: ./vn [-l 0|1(default)|2] <my_ip> <my_port> <on_ip> [<on_port>]" << std::endl;
 }
 
 Options parse_args(int argc, char** argv) {
-    if (argc < 4 || argc > 5) {
+    int c;
+    while ((c=getopt(argc,argv, "l:")) != -1) {
+        if (c == 'l') g_log_level = atoi(optarg);
+        else { print_usage(); exit(1); }
+    }
+    argc -= optind;
+    argv += optind;
+    if (argc < 3 || argc > 4) {
         print_usage();
         exit(1);
     }
     Options o;
-    o.my_ip = argv[1];
-    o.my_port = atoi(argv[2]);
-    o.on_ip = argv[3];
-    o.on_port = (argc==5) ? atoi(argv[4]) : vn::ON_PORT;
+    o.my_ip = argv[0];
+    o.my_port = atoi(argv[1]);
+    o.on_ip = argv[2];
+    o.on_port = (argc==4) ? atoi(argv[3]) : vn::ON_PORT;
     return o;
 }
 

@@ -17,17 +17,7 @@
 #include <algorithm>
 
 #include "config.hpp"
-
-// logging stuff
-#define LOG_OUT(...) (fprintf(stdout, __VA_ARGS__), fputc('\n', stdout))
-#define LOG_ERR(...) (fprintf(stderr, "[ERR] " __VA_ARGS__), fputc('\n', stderr))
-#define LOG_INF(...) (fprintf(stderr, "[INF] " __VA_ARGS__), fputc('\n', stderr))
-
-#ifdef DEBUG
-#define LOG_DBG(...) (fprintf(stderr, "[DBG] " __VA_ARGS__), fputc('\n', stderr))
-#else
-#define LOG_DBG(...) ((void)0)
-#endif
+#include "logging.hpp"
 
 namespace vn {
     sockaddr_in make_address(const std::string& ip, uint16_t port) {
