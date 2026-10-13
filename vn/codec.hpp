@@ -79,7 +79,7 @@ namespace vn {
         }
 
         nginfo_t get_nginfo_t() {
-            return {static_cast<letter_t>(get<uint8_t>()), get_sockaddr(), get<cost_t>()};
+            return {static_cast<letter_t>(get<uint8_t>()), get<cost_t>(), get_sockaddr()};
         }
 
         costinfo_t get_costinfo_t() {

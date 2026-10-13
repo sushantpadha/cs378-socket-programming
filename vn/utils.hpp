@@ -8,12 +8,7 @@ namespace vn {
         tv.tv_sec = std::chrono::duration_cast<microseconds_t>(dur % seconds_t(1)).count();
         return tv;
     }
-
-    constexpr int  MAX_NODES = 26;
-    constexpr port_t ON_PORT = 5000;
-    constexpr int AGE_TIMEOUT_SECONDS = 20;
-    constexpr letter_t ID_BASE = 'A';
-
+    
     constexpr cost_t   NO_LINK = costinfo_t::NO_LINK;
     constexpr letter_t NO_ID   = costinfo_t::NO_ID;
 
@@ -33,6 +28,6 @@ namespace vn {
     }
 
     size_t letter_idx(letter_t c) {
-        return static_cast<size_t>(c - ID_BASE);
+        return static_cast<size_t>(c - 'A');
     }
 }

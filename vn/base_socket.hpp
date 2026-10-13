@@ -85,7 +85,7 @@ namespace vn {
                 read += n;
                 if (read > buflen){
                     LOG_ERR("[tcp %d] failed to read bytes (read=%d > buflen=%d) from %s:%d",
-                        fd(), n, buflen, addr2str(&addr_).c_str(), ntohs(addr_.sin_port));
+                        fd(), (int)n, buflen, addr2str(&addr_).c_str(), ntohs(addr_.sin_port));
                     return false;
                 }
             }
@@ -122,8 +122,8 @@ namespace vn {
 
         bool send_to(const uint8_t* buf, size_t buflen, const sockaddr_t* addr) noexcept {
             ssize_t n = sendto(fd(), buf, buflen, 0, (sockaddr*)&addr, sizeof(sockaddr_t));
-            if (n < 0 || n != buflen) {
-                LOG_ERR("[udp %d] failed to send %zu bytes (n=%d) to %s:%d: %s", fd(), buflen, n, addr2str(addr).c_str(), ntohs(addr->sin_port), strerror(errno));
+            if ((int)n < 0 || (size_t)n != buflen) {
+                LOG_ERR("[udp %d] failed to send %zu bytes (n=%d) to %s:%d: %s", fd(), buflen, static_cast<int>(n), addr2str(addr).c_str(), ntohs(addr->sin_port), strerror(errno));
                 return false;
             }
             return true;

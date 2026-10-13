@@ -91,12 +91,12 @@ namespace vn {
             // print every cell as dd and print a header row with letter names A through Z
             printf("  ");
             for (size_t i = 0; i < MAX_NODES; i++) {
-                printf("%c ", 'A' + i);
+                printf("%c ", static_cast<letter_t>('A' + i));
             }
             printf("\n");
 
             for (size_t i = 0; i < MAX_NODES; i++) {
-                printf("%c ", 'A' + i);
+                printf("%c ", static_cast<letter_t>('A' + i));
                 for (size_t j = 0; j < MAX_NODES; j++) {
                     printf("%2d ", graph[i][j]);
                 }

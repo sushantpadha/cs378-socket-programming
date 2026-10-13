@@ -13,6 +13,8 @@
 #include <chrono>
 #include <map>
 
+#include "config.hpp"
+
 // logging stuff
 #define LOG_OUT(...) (fprintf(stdout, __VA_ARGS__), fputc('\n', stdout))
 #define LOG_ERR(...) (fprintf(stderr, "[ERR] " __VA_ARGS__), fputc('\n', stderr))
