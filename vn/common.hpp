@@ -11,6 +11,7 @@
 #include <cstring>
 #include <iostream>
 #include <chrono>
+#include <map>
 
 // logging stuff
 #define LOG_OUT(...) (fprintf(stdout, __VA_ARGS__), fputc('\n', stdout))
@@ -43,20 +44,40 @@ namespace vn {
     using sockaddr_t = sockaddr_in;
     using addr_t = in_addr;
 
-    struct nginfo_t {
+    struct costinfo_t {
         static constexpr cost_t   NO_LINK = std::numeric_limits<cost_t>::max();
         static constexpr letter_t NO_ID   = 0;
 
         letter_t id{NO_ID};
-        sockaddr_t addr{0};
         cost_t cost{NO_LINK};
 
-        nginfo_t() {};
-        nginfo_t(letter_t id, sockaddr_t addr, cost_t cost) : id(id), addr(addr), cost(cost) {}
-        nginfo_t(letter_t id, const std::string& ip, port_t port, cost_t cost) : id(id), addr(make_address(ip, port)), cost(cost) {}
+        costinfo_t() {};
+        costinfo_t(letter_t id, cost_t cost) : id(id), cost(cost) {}
     };
 
+    struct nginfo_t : costinfo_t {
+        sockaddr_t addr{0};
+
+        nginfo_t() {};
+        nginfo_t(letter_t id, cost_t cost, sockaddr_t addr) : costinfo_t(id, cost), addr(addr) {}
+    };
+
+    // struct sainfo_t {
+    //     letter_t id{NO_ID};
+    //     sockaddr_t addr{0};
+    // };
+
     using nginfo_list_t = std::vector<nginfo_t>;
+    using costinfo_list_t = std::vector<costinfo_t>;
+    // using sainfo_list_t = std::vector<sainfo_t>;
+    using sainfo_map_t = std::map<letter_t, sockaddr_t>;
+    using graph_t = std::array<std::array<cost_t, MAX_NODES>, MAX_NODES>;
+
+    struct lsp_info_t {
+        letter_t origin;
+        seqno_t seqno;
+        costinfo_list_t costs;
+    };
 
     using clock_t = std::chrono::steady_clock;
     using duration_t = clock_t::duration;

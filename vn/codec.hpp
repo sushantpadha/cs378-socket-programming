@@ -37,6 +37,11 @@ namespace vn {
             put_sockaddr(ng.addr);
             put<cost_t>(ng.cost);
         }
+
+        void put_costinfo_t(const costinfo_t& ci) {
+            put<uint8_t>(ci.id);
+            put<cost_t>(ci.cost);
+        }
     };
 
     // helper for reading message
@@ -75,6 +80,10 @@ namespace vn {
 
         nginfo_t get_nginfo_t() {
             return {static_cast<letter_t>(get<uint8_t>()), get_sockaddr(), get<cost_t>()};
+        }
+
+        costinfo_t get_costinfo_t() {
+            return {static_cast<letter_t>(get<uint8_t>()), get<cost_t>()};
         }
 
         size_t remaining() const { return cap_ - pos_; }

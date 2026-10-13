@@ -14,8 +14,8 @@ namespace vn {
     constexpr int AGE_TIMEOUT_SECONDS = 20;
     constexpr letter_t ID_BASE = 'A';
 
-    constexpr cost_t   NO_LINK = nginfo_t::NO_LINK;
-    constexpr letter_t NO_ID   = nginfo_t::NO_ID;
+    constexpr cost_t   NO_LINK = costinfo_t::NO_LINK;
+    constexpr letter_t NO_ID   = costinfo_t::NO_ID;
 
     // utilities
     

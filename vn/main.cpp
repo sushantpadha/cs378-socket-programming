@@ -2,6 +2,7 @@
 #include "messages.hpp"
 #include "common.hpp"
 #include "utils.hpp"
+#include "state.hpp"
 
 struct Options {
     std::string my_ip;
@@ -37,20 +38,6 @@ int main(int argc, char** argv) {
     const auto on_addr = vn::make_address(o.on_ip, o.on_port);
     const auto my_addr = vn::make_address(o.my_ip, o.my_port);
     
-    // my state
-    vn::letter_t my_id{-1};
-    vn::seqno_t my_seqno{0};
-    std::vector<vn::seqno_t> default_seqnos(vn::MAX_NODES, 0);
-    const vn::nginfo_list_t default_ngs(
-        vn::MAX_NODES, vn::nginfo_t{}
-    );
-    const std::vector<std::vector<vn::cost_t>> default_costs(
-        vn::MAX_NODES, std::vector<vn::cost_t>(vn::MAX_NODES, -1)
-    );
-    auto my_ngs = default_ngs;
-    auto my_seqnos = default_seqnos;
-    auto my_costs = default_costs;
-
     // start udp socket
     vn::UdpSocket udp_sock{};
     udp_sock.bind(my_addr);
@@ -59,9 +46,12 @@ int main(int argc, char** argv) {
     vn::TcpSocket on_sock{};
     on_sock.connect(on_addr);
 
+    // my state
+    vn::State st{my_addr, on_sock, udp_sock};
+
     // send connect
     vn::make_connect(my_addr, msg_buf, MSG_BUFLEN);
-    if ( !on_sock.send_all(msg_buf, MSG_BUFLEN) ) {
+    if ( !on_sock.send_all(msg_buf, vn::CONNECT_MSGLEN) ) {
         LOG_ERR("Failed to send CONNECT message to ON!");
         exit(1);
     }
@@ -98,18 +88,10 @@ int main(int argc, char** argv) {
                 size_t len;
                 if (!on_sock.read_all(msg_buf, MSG_BUFLEN, &len))
                     throw std::runtime_error("read_all failed");
-
                 auto nglist = vn::parse_link_state(msg_buf, len);
-                // update my state
-                my_ngs = default_ngs;
-                my_costs = default_costs;
-                size_t my_idx = vn::letter_idx(my_id);
 
-                for (auto& nginfo : nglist) {
-                    size_t idx = vn::letter_idx(nginfo.id);
-                    my_ngs[idx] = nginfo;
-                    my_costs[idx][my_idx] = my_costs[my_idx][idx] = nginfo.cost;
-                }
+                st.on_link_state(nglist);
+
             } catch (std::exception& e) {
                 printf("[ERROR] Failed to read from ON: %s\n", e.what());
             }
@@ -118,24 +100,18 @@ int main(int argc, char** argv) {
         // deal with UDP's LSP messages
         if (FD_ISSET(udp_sock.fd(), &rfds)) {
             try {
-                // read link state
+                // read LSP
                 size_t len;
-                if (!udp_sock.read_from(msg_buf, MSG_BUFLEN, &len, NULL))
+                vn::sockaddr_t recv_from;
+                if (!udp_sock.read_from(msg_buf, MSG_BUFLEN, &len, &recv_from))
                     throw std::runtime_error("read_all failed");
+                auto lsp = vn::parse_lsp(msg_buf, len);
 
-                auto nglist = vn::parse_link_state(msg_buf, len);
-                // update my state
-                my_ngs = default_ngs;
-                my_costs = default_costs;
-                size_t my_idx = vn::letter_idx(my_id);
+                // ! ensure msg_buf is not misused so that flooding goes on as usual
+                st.on_lsp(lsp, msg_buf, len, &recv_from);
 
-                for (auto& nginfo : nglist) {
-                    size_t idx = vn::letter_idx(nginfo.id);
-                    my_ngs[idx] = nginfo;
-                    my_costs[idx][my_idx] = my_costs[my_idx][idx] = nginfo.cost;
-                }
             } catch (std::exception& e) {
-                printf("[ERROR] Failed to read from ON: %s\n", e.what());
+                printf("[ERROR] Failed to read from VN: %s\n", e.what());
             }
         }
     }
