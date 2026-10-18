@@ -50,6 +50,14 @@ def check_change(file, last_time):
     return False, last_time
 
 
+def print_matrix(graph):
+    n = len(graph)
+    print("   " + "".join(f"{chr(ord('A') + j):>4}" for j in range(n)))
+    for i in range(n):
+        row = "".join(f"{(graph[i][j] if graph[i][j] or i == j else -1):>4}" for j in range(n))
+        print(f"{chr(ord('A') + i):>3}{row}")
+
+
 def create_socket():
     fd = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # tcp
     return fd
@@ -89,9 +97,10 @@ def send_link_states(graph, vn, clients):
         sock = vn[i]["socket"]
         try:
             sock.sendall(msg)
-            print(f"sent Link state to {chr(ord('A') + i)}")
+            summary = ",".join(f"{chr(ord('A') + j)}={c}" for j, c in enumerate(graph[i]) if c or j == i)
+            print(f"  -> {chr(ord('A') + i)}: {summary}")
         except OSError as e:
-            print("Link state send failed:", e)
+            print("[ERR] Link state send failed:", e)
 
 
 # ! CONNECT: IP (4B) PORT (2B) is hardcoded in recieve logic
@@ -107,7 +116,7 @@ def main():
     file = sys.argv[1]
     # check file exists
     if not os.path.exists(file):
-        print(f"Config file {file} not found")
+        print(f"[ERR] Config file {file} not found")
         sys.exit(1)
     
     if len(sys.argv) > 2:
@@ -125,6 +134,9 @@ def main():
     fd.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     fd.bind((self_ip_str, 5000))  # put ip
     fd.listen()
+    print(f"[INF] config {file}: {n} nodes")
+    print_matrix(graph)
+    print(f"[INF] listening on {self_ip_str}:5000, waiting for {n} VNs")
 
     # main loop
     clients = {}  # after accept, before CONNECT: maps socketfd -> Dict[id, label, socket, buffer, connected]
@@ -166,7 +178,7 @@ def main():
                     if info["connected"]:
                         extra = sock.recv(1)
                         if extra:
-                            print(f"recv unexpected TCP data from {info['label']}")
+                            print(f"[ERR] recv unexpected TCP data from {info['label']}")
                         else:
                             print(f"{info['label']} disconnected")
                             
@@ -186,7 +198,7 @@ def main():
                         clients.pop(sock, None)
                         vn.pop(info["id"], None)
                         sock.close()
-                        print(f"can't recv needed={needed} bytes from {info['label']}")
+                        print(f"[ERR] can't recv needed={needed} bytes from {info['label']}")
                         continue
                     
                     info["buffer"].extend(data)
@@ -201,10 +213,11 @@ def main():
                         info["connected"] = True
                         id = info["id"]
                         vn[id] = info
-                        print(f"{info['label']} CONNECT: {ip}:{port}")
-                        
+                        print(f"[INF] {info['label']} = {ip}:{port}")
+
                         # send LINK-STATE to all if done
                         if all(i in vn for i in range(n)):
+                            print("[INF] all connected, sending LINK-STATE")
                             send_link_states(graph, vn, clients)
                             
                 except OSError as e:
@@ -212,7 +225,7 @@ def main():
                     clients.pop(sock, None)
                     vn.pop(info["id"], None)
                     sock.close()
-                    print(f"oserror during reading from {info['label']}: {e}")
+                    print(f"[ERR] oserror during reading from {info['label']}: {e}")
 
         # timeout: check if config file has changed
         try:
@@ -220,14 +233,15 @@ def main():
             if changed:
                 graph = parser(file)
                 if len(graph) != n:
-                    print("Config update rejected: node count changed")
+                    print("[ERR] Config update rejected: node count changed")
                 else:
                     print("Configuration changed updating LINK-STATE")
+                    print_matrix(graph)
                     if all(i in vn for i in range(n)):
                         send_link_states(graph, vn, clients)
 
         except (OSError, ValueError) as e:
-            print("config file error: ", e)
+            print("[ERR] config file error:", e)
 
 
 if __name__ == "__main__":
