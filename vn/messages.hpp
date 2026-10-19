@@ -36,7 +36,7 @@ namespace vn {
         } catch (const std::exception& e) {
             throw std::runtime_error("Failed to parse LINK-STATE packet: " + std::string(e.what()));
         }
-        return nginfos;
+        return nginfos; // { nginfo_t { id, cost, sockaddr } }
     }
 
     // reads one framed LINK-STATE off the ON socket; throws on error/EOF

@@ -10,8 +10,9 @@ namespace vn {
 
         letter_t my_id{NO_ID};
         seqno_t my_seqno{0};
-        sainfo_map_t nbrs;
+
         std::array<seqno_t, MAX_NODES> seqnos{};
+        sainfo_map_t nbrs;
         graph_t graph{}; // takes values 0 (unknown), NO_LINK, or finite (in-between)
         size_t num_nodes{};
 
