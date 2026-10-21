@@ -167,6 +167,9 @@ namespace vn {
         void _update_lsp_cache() {
             costinfo_list_t costs;
 
+            // NOTE: costs come from our `graph` row, not straight from ON's LINK-STATE;
+            // a stale LSP from a neighbour can overwrite this row briefly, we rely on
+            // the next LSP / LINK-STATE to converge it back
             const auto& row = graph[letter_idx(my_id)];
             for (auto& [id, sa] : nbrs) {
                 const auto c = row[letter_idx(id)];

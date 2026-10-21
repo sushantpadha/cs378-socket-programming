@@ -27,11 +27,17 @@ Options parse_args(int argc, char** argv) {
         print_usage();
         exit(1);
     }
+    // reject non-numeric / out of range ports
+    auto to_port = [](const char* s) {
+        int p = atoi(s);
+        if (p < 1 || p > 65535) { std::cerr << "Bad port: " << s << std::endl; exit(1); }
+        return static_cast<vn::port_t>(p);
+    };
     Options o;
     o.my_ip = argv[0];
-    o.my_port = atoi(argv[1]);
+    o.my_port = to_port(argv[1]);
     o.on_ip = argv[2];
-    o.on_port = (argc==4) ? atoi(argv[3]) : vn::ON_PORT;
+    o.on_port = (argc==4) ? to_port(argv[3]) : vn::ON_PORT;
     return o;
 }
 
@@ -40,6 +46,7 @@ static const size_t MSG_BUFLEN = 1024;
 static uint8_t msg_buf[MSG_BUFLEN];
 
 int main(int argc, char** argv) {
+    setvbuf(stdout, NULL, _IOLBF, 0); // line-buffer stdout so output shows up when redirected
     try {
         // read args + setup
         Options o = parse_args(argc, argv);

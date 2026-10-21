@@ -33,7 +33,8 @@ def parser(file):
                     f" row {i + 1}: expected {expected} cost, got {len(row)}"
                 )
             for offset, cost in enumerate(row):
-                if cost > 65535 or cost < -1 or cost == 0:
+                # disallow 65535 == -1 as well
+                if cost >= 65535 or cost < -1 or cost == 0:
                     raise ValueError(f" row {i + 1}, posn {offset + 1}: bad cost {cost}")
                 if cost == -1:
                     continue
@@ -186,7 +187,8 @@ def main():
                         clients.pop(sock, None)
                         vn.pop(id, None)
                         sock.close()
-                        continue
+                        print("[ERR] a VN dropped, exiting as this is impossible acc to PS; restart ON and all VNs")
+                        sys.exit(1)
                     
                     # otherwise, read data
                     needed = 6 - len(info["buffer"])
@@ -226,6 +228,9 @@ def main():
                     vn.pop(info["id"], None)
                     sock.close()
                     print(f"[ERR] oserror during reading from {info['label']}: {e}")
+                    if info["connected"]:
+                        print("[ERR] a VN dropped, exiting; restart ON and all VNs")
+                        sys.exit(1)
 
         # timeout: check if config file has changed
         try:
