@@ -143,6 +143,7 @@ namespace vn {
 
             for (size_t i = 0; i < num_nodes - 1; i++) {
                 if (do_labels) printf("%c \t", static_cast<letter_t>('A' + i));
+                for (size_t k = 0; k < i; ++k) printf("  \t");
                 for (size_t j = i + 1; j < num_nodes; j++) {
                     _print_cost(graph[i][j]);
                 }
