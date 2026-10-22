@@ -8,10 +8,10 @@ import sys
 
 
 ADDR_FAM=socket.AF_INET
-ADDR_LEN=4
+ADDR_LEN=16 if ADDR_FAM==socket.AF_INET6 else 4
 PORT_LEN=2
 CONNECT_LEN=ADDR_LEN+PORT_LEN
-DUMMY_ADDR="10.255.255.255"
+DUMMY_ADDR= "2001:4860:4860::8888" if ADDR_FAM==socket.AF_INET6 else"10.255.255.255"
 ON_PORT=5000
 TIMEOUT=5
 
@@ -19,6 +19,17 @@ def parse_connect(msg):
     ip=socket.inet_ntop(ADDR_FAM,msg[:ADDR_LEN])
     port=int.from_bytes(msg[ADDR_LEN:CONNECT_LEN],"big")
     return ip,port
+
+def detect_ip():
+    #UDP connect send no pkt, it only makes OS pick outgoing interface
+    s=socket.socket(ADDR_FAM,socket.SOCK_DGRAM)
+    try:
+        s.connect((DUMMY_ADDR,1))
+        return s.getsockname()[0]
+    except OSError:
+        return "::" if ADDR_FAM == socket.AF_INET6 else "0.0.0.0"   #fallback
+    finally:
+        s.close()
 
 def parser(file):
     rows = []
@@ -117,18 +128,8 @@ def send_link_states(graph, vn, clients):
         except OSError as e:
             print("[ERR] Link state send failed:", e)
 
-
-def detect_ip():
-    #UDP connect send no pkt, it only makes OS pick outgoing interface
-    s=socket.socket(ADDR_FAM,socket.SOCK_DGRAM)
-    try:
-        s.connect((DUMMY_ADDR,1))
-        return s.getsockname()[0]
-    except OSError:
-        return ""   #fallback
-    finally:
-        s.close()
-
+def fmt(ip,port):
+    return f"[{ip}]:{port}" if ADDR_FAM==socket.AF_INET6 else f"{ip}:{port}"
 
 
 # ! CONNECT: IP (4B) PORT (2B) is hardcoded in recieve logic
@@ -161,7 +162,7 @@ def main():
     
     print(f"[INF] config {file}: {n} nodes")
     print_matrix(graph)
-    print(f"[INF] listening on {self_ip_str}:5000, waiting for {n} VNs")
+    print(f"[INF] listening on {fmt(self_ip_str,ON_PORT)}, waiting for {n} VNs")
 
     # main loop
     clients = {}  # after accept, before CONNECT: maps socketfd -> Dict[id, label, socket, buffer, connected]
@@ -237,7 +238,7 @@ def main():
                         info["connected"] = True
                         id = info["id"]
                         vn[id] = info
-                        print(f"[INF] {info['label']} = {ip}:{port}")
+                        print(f"[INF] {info['label']} = {fmt(ip,port)}")
 
                         # send LINK-STATE to all if done
                         if all(i in vn for i in range(n)):
