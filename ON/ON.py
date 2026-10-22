@@ -7,6 +7,19 @@ import struct
 import sys
 
 
+ADDR_FAM=socket.AF_INET
+ADDR_LEN=4
+PORT_LEN=2
+CONNECT_LEN=ADDR_LEN+PORT_LEN
+DUMMY_ADDR="10.255.255.255"
+ON_PORT=5000
+TIMEOUT=5
+
+def parse_connect(msg):
+    ip=socket.inet_ntop(ADDR_FAM,msg[:ADDR_LEN])
+    port=int.from_bytes(msg[ADDR_LEN:CONNECT_LEN],"big")
+    return ip,port
+
 def parser(file):
     rows = []
     with open(file, "r") as f:
@@ -59,7 +72,7 @@ def print_matrix(graph):
 
 
 def create_socket():
-    fd = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # tcp
+    fd = socket.socket(ADDR_FAM, socket.SOCK_STREAM)  # tcp
     return fd
 
 
@@ -69,10 +82,12 @@ def encode_link_state(entries):
     msg.append(len(entries))
     for letter, ip, port, cost in entries:
         msg.extend(letter.encode("ascii"))
-        msg.extend(socket.inet_aton(ip))
+        msg.extend(encode_addr(ip))
         msg.extend(struct.pack("!HH", port, cost))
     return bytes(msg)
 
+def encode_addr(ip):
+    return socket.inet_pton(ADDR_FAM,ip)
 
 def make_link_state(id, graph, vn):
     entries = []
@@ -104,9 +119,10 @@ def send_link_states(graph, vn, clients):
 
 
 def detect_ip():
-    s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+    #UDP connect send no pkt, it only makes OS pick outgoing interface
+    s=socket.socket(ADDR_FAM,socket.SOCK_DGRAM)
     try:
-        s.connect(("10.255.255.255",1))
+        s.connect((DUMMY_ADDR,1))
         return s.getsockname()[0]
     except OSError:
         return ""   #fallback
@@ -117,7 +133,7 @@ def detect_ip():
 
 # ! CONNECT: IP (4B) PORT (2B) is hardcoded in recieve logic
 def main():
-    timeout = 5  # seconds
+  
     self_ip_str  = detect_ip()
     
     # print usage
@@ -140,9 +156,9 @@ def main():
     # create socket
     fd = create_socket()
     fd.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    fd.bind((self_ip_str, 5000))  # put ip
+    fd.bind((self_ip_str,ON_PORT))  # put ip
     fd.listen()
-    #
+    
     print(f"[INF] config {file}: {n} nodes")
     print_matrix(graph)
     print(f"[INF] listening on {self_ip_str}:5000, waiting for {n} VNs")
@@ -155,7 +171,7 @@ def main():
     
     while True:
         socks = [fd] + list(clients)
-        readable, _, _ = select.select(socks, [], [], timeout)
+        readable, _, _ = select.select(socks, [], [], TIMEOUT)
         # read from all sockets
         for sock in readable:
             # new VN wants to connect
@@ -198,7 +214,7 @@ def main():
                         continue
                     
                     # otherwise, read data
-                    needed = 6 - len(info["buffer"])
+                    needed = CONNECT_LEN - len(info["buffer"])
                     if needed == 0:
                         continue  # ! this should never happen; but we dont care anyway
                     
@@ -212,10 +228,9 @@ def main():
                     
                     info["buffer"].extend(data)
                     # are we done reading?
-                    if len(info["buffer"]) == 6:
+                    if len(info["buffer"]) == CONNECT_LEN:
                         msg = bytes(info["buffer"])
-                        ip = socket.inet_ntoa(msg[:4])
-                        port = int.from_bytes(msg[4:6], "big")
+                        ip,port=parse_connect(bytes(info["buffer"]))
                         
                         info["ip"] = ip
                         info["port"] = port
