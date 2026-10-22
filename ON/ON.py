@@ -7,6 +7,42 @@ import struct
 import sys
 
 
+ADDR_FAM=socket.AF_INET
+ADDR_LEN=16 if ADDR_FAM==socket.AF_INET6 else 4
+PORT_LEN=2
+CONNECT_LEN=ADDR_LEN+PORT_LEN
+
+# AUTO_DETECT: pick own IP by autodetecting or fallback to DEFAULT_IP, else always use DEFAULT_IP
+AUTO_DETECT=True
+DEFAULT_IP="0.0.0.0"
+DEFAULT_IP6="::"
+# these are tries to pick an outgoing iface
+DUMMY_ADDRS=["10.254.254.254", "192.168.254.254", "8.8.8.8"]
+DUMMY_ADDRS6=["2001:4860:4860::8888", "fd00::1"]
+ON_PORT=5000
+TIMEOUT=5
+
+def parse_connect(msg):
+    ip=socket.inet_ntop(ADDR_FAM,msg[:ADDR_LEN])
+    port=int.from_bytes(msg[ADDR_LEN:CONNECT_LEN],"big")
+    return ip,port
+
+def detect_ip():
+    default = DEFAULT_IP6 if ADDR_FAM == socket.AF_INET6 else DEFAULT_IP
+    if not AUTO_DETECT:
+        return default
+    #UDP connect send no pkt, it only makes OS pick outgoing interface
+    for dummy in (DUMMY_ADDRS6 if ADDR_FAM == socket.AF_INET6 else DUMMY_ADDRS):
+        s=socket.socket(ADDR_FAM,socket.SOCK_DGRAM)
+        try:
+            s.connect((dummy,1))
+            return s.getsockname()[0]
+        except OSError:
+            pass
+        finally:
+            s.close()
+    return default
+
 def parser(file):
     rows = []
     with open(file, "r") as f:
@@ -60,7 +96,7 @@ def print_matrix(graph):
 
 
 def create_socket():
-    fd = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # tcp
+    fd = socket.socket(ADDR_FAM, socket.SOCK_STREAM)  # tcp
     return fd
 
 
@@ -70,10 +106,12 @@ def encode_link_state(entries):
     msg.append(len(entries))
     for letter, ip, port, cost in entries:
         msg.extend(letter.encode("ascii"))
-        msg.extend(socket.inet_aton(ip))
+        msg.extend(encode_addr(ip))
         msg.extend(struct.pack("!HH", port, cost))
     return bytes(msg)
 
+def encode_addr(ip):
+    return socket.inet_pton(ADDR_FAM,ip)
 
 def make_link_state(id, graph, vn):
     entries = []
@@ -103,15 +141,18 @@ def send_link_states(graph, vn, clients):
         except OSError as e:
             print("[ERR] Link state send failed:", e)
 
+def fmt(ip,port):
+    return f"[{ip}]:{port}" if ADDR_FAM==socket.AF_INET6 else f"{ip}:{port}"
+
 
 # ! CONNECT: IP (4B) PORT (2B) is hardcoded in recieve logic
 def main():
-    timeout = 5  # seconds
-    self_ip_str  = "0.0.0.0"
+  
+    self_ip_str  = detect_ip()
     
     # print usage
     if len(sys.argv) < 2:
-        print(f"Usage: python3 {sys.argv[0]} <config_file> [<ip> (default: {self_ip_str})] [<timeout> (default: {timeout})]")
+        print(f"Usage: python3 {sys.argv[0]} <config_file>")
         sys.exit(1)
         
     file = sys.argv[1]
@@ -120,11 +161,7 @@ def main():
         print(f"[ERR] Config file {file} not found")
         sys.exit(1)
     
-    if len(sys.argv) > 2:
-        self_ip_str = sys.argv[2]
-    if len(sys.argv) > 3:
-        timeout = int(sys.argv[3])
-    
+
     # parse config file
     graph = parser(file)
     n = len(graph)
@@ -133,11 +170,12 @@ def main():
     # create socket
     fd = create_socket()
     fd.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    fd.bind((self_ip_str, 5000))  # put ip
+    fd.bind((self_ip_str,ON_PORT))  # put ip
     fd.listen()
+    
     print(f"[INF] config {file}: {n} nodes")
     print_matrix(graph)
-    print(f"[INF] listening on {self_ip_str}:5000, waiting for {n} VNs")
+    print(f"[INF] listening on {fmt(self_ip_str,ON_PORT)}, waiting for {n} VNs")
 
     # main loop
     clients = {}  # after accept, before CONNECT: maps socketfd -> Dict[id, label, socket, buffer, connected]
@@ -147,7 +185,7 @@ def main():
     
     while True:
         socks = [fd] + list(clients)
-        readable, _, _ = select.select(socks, [], [], timeout)
+        readable, _, _ = select.select(socks, [], [], TIMEOUT)
         # read from all sockets
         for sock in readable:
             # new VN wants to connect
@@ -182,16 +220,11 @@ def main():
                             print(f"[ERR] recv unexpected TCP data from {info['label']}")
                         else:
                             print(f"{info['label']} disconnected")
-                            
-                        id = info["id"]
-                        clients.pop(sock, None)
-                        vn.pop(id, None)
-                        sock.close()
                         print("[ERR] a VN dropped, exiting as this is impossible acc to PS; restart ON and all VNs")
                         sys.exit(1)
                     
                     # otherwise, read data
-                    needed = 6 - len(info["buffer"])
+                    needed = CONNECT_LEN - len(info["buffer"])
                     if needed == 0:
                         continue  # ! this should never happen; but we dont care anyway
                     
@@ -205,17 +238,16 @@ def main():
                     
                     info["buffer"].extend(data)
                     # are we done reading?
-                    if len(info["buffer"]) == 6:
+                    if len(info["buffer"]) == CONNECT_LEN:
                         msg = bytes(info["buffer"])
-                        ip = socket.inet_ntoa(msg[:4])
-                        port = int.from_bytes(msg[4:6], "big")
+                        ip,port=parse_connect(bytes(info["buffer"]))
                         
                         info["ip"] = ip
                         info["port"] = port
                         info["connected"] = True
                         id = info["id"]
                         vn[id] = info
-                        print(f"[INF] {info['label']} = {ip}:{port}")
+                        print(f"[INF] {info['label']} = {fmt(ip,port)}")
 
                         # send LINK-STATE to all if done
                         if all(i in vn for i in range(n)):
