@@ -28,14 +28,14 @@ namespace vn {
             return pos_;
         }
 
-        size_t put_sockaddr(const sockaddr_in& sa) {
+        size_t put_sockaddr_in(const sockaddr_in& sa) {
             put_raw(reinterpret_cast<const uint8_t*>(&sa.sin_addr.s_addr), sizeof(sa.sin_addr.s_addr));
             put_raw(reinterpret_cast<const uint8_t*>(&sa.sin_port), sizeof(sa.sin_port));
             return pos_;
         }
 
         size_t put_costinfo_t(const costinfo_t& ci) {
-            put<uint8_t>(ci.id);
+            put<letter_t>(ci.id);
             put<cost_t>(ci.cost);
             return pos_;
         }
@@ -69,7 +69,7 @@ namespace vn {
             pos_ += len;
         }
 
-        sockaddr_in get_sockaddr() {
+        sockaddr_in get_sockaddr_in() {
             sockaddr_in a{};
             a.sin_family = AF_INET;
             get_raw(reinterpret_cast<uint8_t*>(&a.sin_addr.s_addr), 4);
@@ -78,14 +78,14 @@ namespace vn {
         }
 
         nginfo_t get_nginfo_t() {
-            const auto id = static_cast<letter_t>(get<uint8_t>());
-            const auto sockaddr = get_sockaddr();
+            const auto id = get<letter_t>();
+            const auto sockaddr = get_sockaddr_in();
             const auto cost = get<cost_t>();
             return {id, cost, sockaddr};
         }
 
         costinfo_t get_costinfo_t() {
-            const auto id = static_cast<letter_t>(get<uint8_t>());
+            const auto id = get<letter_t>();
             const auto cost = get<cost_t>();
             return {id, cost};
         }

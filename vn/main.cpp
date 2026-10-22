@@ -20,12 +20,11 @@ inline void print_usage() {
 Options parse_args(int argc, char** argv) {
 
     const char* val = std::getenv("LOGLEVEL");
-    int ll = atoi(val);
-    if (val && ll >= 0 && ll <= 2)
-        g_log_level = ll;
+    if (val && atoi(val) >= 0 && atoi(val) <= 2)
+        g_log_level = atoi(val);
 
     // read args
-    if (argc < 3 || argc > 4) {
+    if (argc < 4 || argc > 5) {
         print_usage();
         exit(1);
     }
@@ -38,10 +37,10 @@ Options parse_args(int argc, char** argv) {
     };
 
     Options o;
-    o.my_ip = argv[0];
-    o.my_port = to_port(argv[1]);
-    o.on_ip = argv[2];
-    o.on_port = (argc==4) ? to_port(argv[3]) : vn::ON_PORT;
+    o.my_ip = argv[1];
+    o.my_port = to_port(argv[2]);
+    o.on_ip = argv[3];
+    o.on_port = (argc==5) ? to_port(argv[4]) : vn::ON_PORT;
     return o;
 }
 
@@ -75,23 +74,27 @@ int main(int argc, char** argv) {
             exit(1);
         }
 
+        // helpers
+        fd_set rfds;
+        int maxfd;
+        auto reset_fdset = [&]() {
+            FD_ZERO(&rfds);
+            maxfd = std::max(udp_sock.fd(), on_sock.fd());
+            FD_SET(udp_sock.fd(), &rfds);
+            FD_SET(on_sock.fd(), &rfds);
+            return rfds;
+        };
+
         // select loop
         auto next_lsp   = vn::clock_t::now() + vn::LSP_PERIOD;
         auto next_print = vn::clock_t::now() + vn::PRINT_PERIOD;
         while (true)
         {
             // setup fd set
-            fd_set rfds;
-            FD_ZERO(&rfds);
-            int maxfd = std::max(udp_sock.fd(), on_sock.fd());
-            FD_SET(udp_sock.fd(), &rfds);
-            FD_SET(on_sock.fd(), &rfds);
+            reset_fdset();
 
             // setup timeval
-            auto now  = vn::clock_t::now();
-            auto next = std::min(next_lsp, next_print);
-            auto wait = std::max(next - now, vn::duration_t(0));
-            auto tv   = vn::get_timeval(wait);
+            auto tv = vn::get_timeval_now(next_lsp, next_print);
             
             // select
             int n = select(maxfd + 1, &rfds, NULL, NULL, &tv);
@@ -122,8 +125,8 @@ int main(int argc, char** argv) {
                     // read LSP
                     size_t len;
                     vn::sockaddr_in recv_from;
-                    if (!udp_sock.read_from(msg_buf, MSG_BUFLEN, &len, &recv_from))
-                        throw std::runtime_error("read_all failed");
+                    if ( !udp_sock.read_from(msg_buf, MSG_BUFLEN, &len, &recv_from) )
+                        throw std::runtime_error("read_all failed"); // caught; non-fatal
                     auto lsp = vn::parse_lsp_msg(msg_buf, len);
 
                     // ! ensure msg_buf is not misused so that flooding goes on as usual
@@ -135,10 +138,10 @@ int main(int argc, char** argv) {
             }
 
             // time outs
-            now = vn::clock_t::now();
+            auto now = vn::clock_t::now();
 
             if (now >= next_lsp) {
-                st.send_own_lsp();
+                st.on_timeout_periodic();
                 next_lsp += vn::LSP_PERIOD;
                 if (next_lsp <= now) next_lsp = now + vn::LSP_PERIOD; // deal with missed timeouts
             }
@@ -151,7 +154,7 @@ int main(int argc, char** argv) {
         }
     }
     catch (std::exception& e) {
-        LOG_ERR("%s", e.what());
+        LOG_ERR("Exception in main (killing process): %s", e.what());
         exit(1);
     }
 }

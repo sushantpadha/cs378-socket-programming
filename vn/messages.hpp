@@ -6,13 +6,13 @@
 namespace vn {
     size_t make_connect_msg(const sockaddr_in& sa, uint8_t* buf, size_t buflen) {
         Writer w(buf, buflen);
-        w.put_sockaddr(sa);
+        w.put_sockaddr_in(sa);
         return w.len();
     }
 
     size_t make_lsp_msg(const lsp_info_t& lsp, uint8_t* buf, size_t buflen) {
         Writer w(buf, buflen);
-        w.put<uint8_t>(lsp.origin);
+        w.put<letter_t>(lsp.origin);
         w.put<seqno_t>(lsp.seqno);
         w.put<uint8_t>(lsp.costs.size());
         for (auto& c : lsp.costs) {
@@ -54,11 +54,11 @@ namespace vn {
     lsp_info_t parse_lsp_msg(uint8_t* buf, size_t len) {
         Reader r(buf, len);
         lsp_info_t lsp;
-        lsp.origin = static_cast<letter_t>(r.get<uint8_t>());
+        lsp.origin = r.get<letter_t>();
         if (letter_idx(lsp.origin) >= MAX_NODES)
             throw std::runtime_error("Invalid origin: " + std::to_string(lsp.origin));
         lsp.seqno = r.get<seqno_t>();
-        auto n = r.get<uint8_t>(); // get 1B count
+        const auto n = r.get<uint8_t>(); // get 1B count
         try {
             for(size_t i = 0; i < n; i++) {
                 const auto ci = r.get_costinfo_t();

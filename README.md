@@ -40,6 +40,17 @@ Write VN in C++
 
 Note: Do nice error handling, ensure no leaks, ensure partial reads are handled (ADVANCED)
 
+#### Note 1
+An LSP can give me data about my own link. In a real system this would be ascertained using self-initiated probes only. Here (I believe) that role is of the Oracle. Hence, I can choose to NOT trust any external LSP about my own link state and rely solely on the Oracle(™) (pun not intended).
+
+#### Note 2
+At some point a VN may become disconnected from a subset of graph nodes while still holding their internal costs. This is clearly stale data and it may be better to reset their state and only trust a fresh new LSP when that part of the graph reconnects. This increases delay to reach a good global view but is arguable more correct.
+
+Let S be the set of nodes reachable from me (BFS over finite costs) and S' the rest. After the reset the graph satisfies:
+- S x S: costs from the latest LSPs (or LINK-STATE for my own row).
+- S x S': no link (-1). This is *known*, not assumed.
+- S' x S': unknown (0). We cannot vouch for these, so we drop them.
+
 ## Layout
 
 - `lab1/` - simple TCP client and server (`client.cpp`, `server.cpp`)

@@ -31,7 +31,7 @@ namespace vn {
         return a;
     }
 
-    using letter_t = char;
+    using letter_t = unsigned char;
     using cost_t = uint16_t;
     using seqno_t = uint32_t;
 
