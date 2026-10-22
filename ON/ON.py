@@ -11,7 +11,14 @@ ADDR_FAM=socket.AF_INET
 ADDR_LEN=16 if ADDR_FAM==socket.AF_INET6 else 4
 PORT_LEN=2
 CONNECT_LEN=ADDR_LEN+PORT_LEN
-DUMMY_ADDR= "2001:4860:4860::8888" if ADDR_FAM==socket.AF_INET6 else"10.255.255.255"
+
+# AUTO_DETECT: pick own IP by autodetecting or fallback to DEFAULT_IP, else always use DEFAULT_IP
+AUTO_DETECT=True
+DEFAULT_IP="0.0.0.0"
+DEFAULT_IP6="::"
+# these are tries to pick an outgoing iface
+DUMMY_ADDRS=["10.254.254.254", "192.168.254.254", "8.8.8.8"]
+DUMMY_ADDRS6=["2001:4860:4860::8888", "fd00::1"]
 ON_PORT=5000
 TIMEOUT=5
 
@@ -21,15 +28,20 @@ def parse_connect(msg):
     return ip,port
 
 def detect_ip():
+    default = DEFAULT_IP6 if ADDR_FAM == socket.AF_INET6 else DEFAULT_IP
+    if not AUTO_DETECT:
+        return default
     #UDP connect send no pkt, it only makes OS pick outgoing interface
-    s=socket.socket(ADDR_FAM,socket.SOCK_DGRAM)
-    try:
-        s.connect((DUMMY_ADDR,1))
-        return s.getsockname()[0]
-    except OSError:
-        return "::" if ADDR_FAM == socket.AF_INET6 else "0.0.0.0"   #fallback
-    finally:
-        s.close()
+    for dummy in (DUMMY_ADDRS6 if ADDR_FAM == socket.AF_INET6 else DUMMY_ADDRS):
+        s=socket.socket(ADDR_FAM,socket.SOCK_DGRAM)
+        try:
+            s.connect((dummy,1))
+            return s.getsockname()[0]
+        except OSError:
+            pass
+        finally:
+            s.close()
+    return default
 
 def parser(file):
     rows = []
@@ -57,7 +69,7 @@ def parser(file):
                     f" row {i + 1}: expected {expected} cost, got {len(row)}"
                 )
             for offset, cost in enumerate(row):
-                if cost > 65535 or cost < -1 or cost == 0:
+                if cost >= 65535 or cost < -1 or cost == 0:
                     raise ValueError(f" row {i + 1}, posn {offset + 1}: bad cost {cost}")
                 if cost == -1:
                     continue
@@ -207,12 +219,8 @@ def main():
                             print(f"[ERR] recv unexpected TCP data from {info['label']}")
                         else:
                             print(f"{info['label']} disconnected")
-                            
-                        id = info["id"]
-                        clients.pop(sock, None)
-                        vn.pop(id, None)
-                        sock.close()
-                        continue
+                        print("[ERR] a VN dropped, exiting as this is impossible acc to PS; restart ON and all VNs")
+                        sys.exit(1)
                     
                     # otherwise, read data
                     needed = CONNECT_LEN - len(info["buffer"])
