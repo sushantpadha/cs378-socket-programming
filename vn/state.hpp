@@ -145,11 +145,11 @@ namespace vn {
         void print_link_state(const nginfo_list_t& nglist) {
             printf("LINK-STATE: ");
             for (auto& nginfo : nglist) {
-                printf("%c=%d; ", nginfo.id, nginfo.cost);
+                printf("%c=%d,", nginfo.id, nginfo.cost);
             }
             printf("\n");
             for (auto& nginfo : nglist) {
-                printf("%c @ %s; ", nginfo.id, sockaddr2str(&nginfo.addr).c_str());
+                printf("%c @ %s,", nginfo.id, sockaddr2str(&nginfo.addr).c_str());
             }
             printf("\n");
         }
