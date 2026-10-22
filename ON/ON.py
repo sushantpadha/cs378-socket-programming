@@ -103,14 +103,26 @@ def send_link_states(graph, vn, clients):
             print("[ERR] Link state send failed:", e)
 
 
+def detect_ip():
+    s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255",1))
+        return s.getsockname()[0]
+    except OSError:
+        return ""   #fallback
+    finally:
+        s.close()
+
+
+
 # ! CONNECT: IP (4B) PORT (2B) is hardcoded in recieve logic
 def main():
     timeout = 5  # seconds
-    self_ip_str  = "0.0.0.0"
+    self_ip_str  = detect_ip()
     
     # print usage
     if len(sys.argv) < 2:
-        print(f"Usage: python3 {sys.argv[0]} <config_file> [<ip> (default: {self_ip_str})] [<timeout> (default: {timeout})]")
+        print(f"Usage: python3 {sys.argv[0]} <config_file>")
         sys.exit(1)
         
     file = sys.argv[1]
@@ -119,11 +131,7 @@ def main():
         print(f"[ERR] Config file {file} not found")
         sys.exit(1)
     
-    if len(sys.argv) > 2:
-        self_ip_str = sys.argv[2]
-    if len(sys.argv) > 3:
-        timeout = int(sys.argv[3])
-    
+
     # parse config file
     graph = parser(file)
     n = len(graph)
@@ -134,6 +142,7 @@ def main():
     fd.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     fd.bind((self_ip_str, 5000))  # put ip
     fd.listen()
+    #
     print(f"[INF] config {file}: {n} nodes")
     print_matrix(graph)
     print(f"[INF] listening on {self_ip_str}:5000, waiting for {n} VNs")
