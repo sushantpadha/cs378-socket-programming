@@ -29,7 +29,7 @@ namespace vn {
     // RAII class for sockets
     class TcpSocket {
         Fd fd_;
-        sockaddr_t addr_;
+        sockaddr_in addr_;
     public:
         TcpSocket() : fd_(socket(AF_INET, SOCK_STREAM, 0)) {
             LOG_INF("[tcp] created socket %d", fd_.get());
@@ -39,7 +39,7 @@ namespace vn {
         // disable copy and move automatically
         int fd() const { return fd_.get(); }
 
-        void connect(sockaddr_t addr) {
+        void connect(sockaddr_in addr) {
             if (::connect(fd(), (sockaddr*)&addr, sizeof(addr)) < 0) {
                 throw std::runtime_error("Failed to connect to server: " + std::string(strerror(errno)));
             }
@@ -92,15 +92,15 @@ namespace vn {
 
         int fd() const { return fd_.get(); }
 
-        void bind(sockaddr_t addr) {
+        void bind(sockaddr_in addr) {
             if (::bind(fd(), (sockaddr*)&addr, sizeof(addr)) < 0) {
                 throw std::runtime_error("Failed to bind to socket: " + std::string(strerror(errno)));
             }
             LOG_INF("[udp %d] bound to %s", fd(), addr2str(&addr).c_str());
         }
 
-        bool send_to(const uint8_t* buf, size_t buflen, const sockaddr_t* addr) noexcept {
-            ssize_t n = sendto(fd(), buf, buflen, 0, (sockaddr*)addr, sizeof(sockaddr_t));
+        bool send_to(const uint8_t* buf, size_t buflen, const sockaddr_in* addr) noexcept {
+            ssize_t n = sendto(fd(), buf, buflen, 0, (sockaddr*)addr, sizeof(sockaddr_in));
             if ((int)n < 0 || (size_t)n != buflen) {
                 LOG_ERR("[udp %d] send failed: wanted %zu bytes, sent %zd to %s: %s", fd(), buflen, n, addr2str(addr).c_str(), strerror(errno));
                 return false;
@@ -110,8 +110,8 @@ namespace vn {
 
         // ! assume total reads and size <= buflen
         // TODO: make this buffer for partial reads... need to handle actual dropping off vs partial but eventually correct read
-        bool read_from(uint8_t* buf, size_t buflen, size_t* len, sockaddr_t* addr) noexcept {
-            socklen_t sizeof_addr = sizeof(sockaddr_t);
+        bool read_from(uint8_t* buf, size_t buflen, size_t* len, sockaddr_in* addr) noexcept {
+            socklen_t sizeof_addr = sizeof(sockaddr_in);
 
             ssize_t n = recvfrom(fd(), buf, buflen, 0, (sockaddr*)addr, (socklen_t*)&sizeof_addr);
             if (n < 0) {

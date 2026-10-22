@@ -4,13 +4,13 @@
 #include "codec.hpp"
 
 namespace vn {
-    size_t make_connect(const sockaddr_t& sa, uint8_t* buf, size_t buflen) {
+    size_t make_connect_msg(const sockaddr_in& sa, uint8_t* buf, size_t buflen) {
         Writer w(buf, buflen);
         w.put_sockaddr(sa);
         return w.len();
     }
 
-    size_t make_lsp(const lsp_info_t& lsp, uint8_t* buf, size_t buflen) {
+    size_t make_lsp_msg(const lsp_info_t& lsp, uint8_t* buf, size_t buflen) {
         Writer w(buf, buflen);
         w.put<uint8_t>(lsp.origin);
         w.put<seqno_t>(lsp.seqno);
@@ -22,7 +22,7 @@ namespace vn {
     }
 
     // throws on error!
-    nginfo_list_t parse_link_state(uint8_t* buf, size_t buflen) {
+    nginfo_list_t parse_link_state_msg(uint8_t* buf, size_t buflen) {
         Reader r(buf, buflen);
         nginfo_list_t nginfos;
         auto n = r.get<uint8_t>(); // get 1B count
@@ -40,18 +40,18 @@ namespace vn {
     }
 
     // reads one framed LINK-STATE off the ON socket; throws on error/EOF
-    nginfo_list_t recv_link_state(TcpSocket& s, uint8_t* buf, size_t buflen) {
+    nginfo_list_t recv_link_state_msg(TcpSocket& s, uint8_t* buf, size_t buflen) {
         if (!s.read_exact(buf, 1)) throw std::runtime_error("ON connection lost!");
         size_t n = static_cast<size_t>(buf[0]);
         if (n > MAX_NODES) throw std::runtime_error("bad LINK-STATE count");
         size_t len = 1 + 9 * n;
         if (len > buflen) throw std::runtime_error("LINK-STATE too big");
         if (!s.read_exact(buf + 1, len - 1)) throw std::runtime_error("ON connection lost!");
-        return parse_link_state(buf, len);
+        return parse_link_state_msg(buf, len);
     }
 
     // throws on error!
-    lsp_info_t parse_lsp(uint8_t* buf, size_t len) {
+    lsp_info_t parse_lsp_msg(uint8_t* buf, size_t len) {
         Reader r(buf, len);
         lsp_info_t lsp;
         lsp.origin = static_cast<letter_t>(r.get<uint8_t>());

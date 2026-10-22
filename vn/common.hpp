@@ -20,7 +20,7 @@
 #include "logging.hpp"
 
 namespace vn {
-    sockaddr_in make_address(const std::string& ip, uint16_t port) {
+    sockaddr_in make_sockaddr(const std::string& ip, uint16_t port) {
         sockaddr_in a{};
         a.sin_family = AF_INET;
         a.sin_port = htons(port);
@@ -36,7 +36,7 @@ namespace vn {
     using seqno_t = uint32_t;
 
     using port_t = uint16_t;
-    using sockaddr_t = sockaddr_in;
+    using ::sockaddr_in;
     using addr_t = in_addr;
 
     struct costinfo_t {
@@ -51,15 +51,15 @@ namespace vn {
     };
 
     struct nginfo_t : costinfo_t {
-        sockaddr_t addr{};
+        sockaddr_in addr{};
 
         nginfo_t() {};
-        nginfo_t(letter_t id, cost_t cost, sockaddr_t addr) : costinfo_t(id, cost), addr(addr) {}
+        nginfo_t(letter_t id, cost_t cost, sockaddr_in addr) : costinfo_t(id, cost), addr(addr) {}
     };
 
     using nginfo_list_t = std::vector<nginfo_t>;
     using costinfo_list_t = std::vector<costinfo_t>;
-    using sainfo_map_t = std::map<letter_t, sockaddr_t>;
+    using sainfo_map_t = std::map<letter_t, sockaddr_in>;
     using graph_t = std::array<std::array<cost_t, MAX_NODES>, MAX_NODES>;
 
     struct lsp_info_t {

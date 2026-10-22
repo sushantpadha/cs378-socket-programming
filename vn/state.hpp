@@ -68,7 +68,7 @@ namespace vn {
             send_own_lsp();
         }
 
-        void on_lsp(const lsp_info_t& lsp, const uint8_t* buf, size_t n, const sockaddr_t* except) {
+        void on_lsp(const lsp_info_t& lsp, const uint8_t* buf, size_t n, const sockaddr_in* except) {
             // check seqno + origin
             const auto origin_idx = letter_idx(lsp.origin);
             if (lsp.seqno <= seqnos[origin_idx] || lsp.origin == my_id)
@@ -111,7 +111,7 @@ namespace vn {
                 }
         }
 
-        void flood(const uint8_t* buf, size_t n, const sockaddr_t* except) {
+        void flood(const uint8_t* buf, size_t n, const sockaddr_in* except) {
             for(int i = 0; i < FLOOD_REPS; i++)
                 for(auto& [id, addr] : nbrs) {
                     if (addr_cmp(&addr, except))
@@ -178,7 +178,7 @@ namespace vn {
             }
 
             cached_lsp = {my_id, my_seqno, costs};
-            cached_lsp_len = make_lsp(cached_lsp, cached_lsp_buf, sizeof(cached_lsp_buf));
+            cached_lsp_len = make_lsp_msg(cached_lsp, cached_lsp_buf, sizeof(cached_lsp_buf));
         }
 
         void update_num_nodes() {

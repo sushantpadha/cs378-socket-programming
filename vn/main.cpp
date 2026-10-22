@@ -4,6 +4,7 @@
 #include "utils.hpp"
 #include "state.hpp"
 
+// input options for program
 struct Options {
     std::string my_ip;
     vn::port_t my_port;
@@ -12,27 +13,30 @@ struct Options {
 };
 
 inline void print_usage() {
-    std::cout << "Usage: ./vn [-l 0|1(default)|2] <my_ip> <my_port> <on_ip> [<on_port>]" << std::endl;
+    std::cout << "Usage: ./vn <my_ip> <my_port> <on_ip> [<on_port> (default 5000)]" << std::endl;
+    std::cout << "\tSet LOGLEVEL=0|1|2 in environment" << std::endl;
 }
 
 Options parse_args(int argc, char** argv) {
-    int c;
-    while ((c=getopt(argc,argv, "l:")) != -1) {
-        if (c == 'l') g_log_level = atoi(optarg);
-        else { print_usage(); exit(1); }
-    }
-    argc -= optind;
-    argv += optind;
+
+    const char* val = std::getenv("LOGLEVEL");
+    int ll = atoi(val);
+    if (val && ll >= 0 && ll <= 2)
+        g_log_level = ll;
+
+    // read args
     if (argc < 3 || argc > 4) {
         print_usage();
         exit(1);
     }
+
     // reject non-numeric / out of range ports
     auto to_port = [](const char* s) {
         int p = atoi(s);
         if (p < 1 || p > 65535) { std::cerr << "Bad port: " << s << std::endl; exit(1); }
         return static_cast<vn::port_t>(p);
     };
+
     Options o;
     o.my_ip = argv[0];
     o.my_port = to_port(argv[1]);
@@ -50,8 +54,8 @@ int main(int argc, char** argv) {
     try {
         // read args + setup
         Options o = parse_args(argc, argv);
-        const auto on_addr = vn::make_address(o.on_ip, o.on_port);
-        const auto my_addr = vn::make_address(o.my_ip, o.my_port);
+        const auto on_addr = vn::make_sockaddr(o.on_ip, o.on_port);
+        const auto my_addr = vn::make_sockaddr(o.my_ip, o.my_port);
         
         // start udp socket
         vn::UdpSocket udp_sock{};
@@ -65,7 +69,7 @@ int main(int argc, char** argv) {
         vn::State st{udp_sock};
 
         // send connect
-        const auto len = vn::make_connect(my_addr, msg_buf, MSG_BUFLEN);
+        const auto len = vn::make_connect_msg(my_addr, msg_buf, MSG_BUFLEN);
         if ( !on_sock.send_exact(msg_buf, len) ) {
             LOG_ERR("Failed to send CONNECT message to ON!");
             exit(1);
@@ -101,7 +105,7 @@ int main(int argc, char** argv) {
             if (FD_ISSET(on_sock.fd(), &rfds)) {
                 try {
                     // read link state
-                    auto nglist = vn::recv_link_state(on_sock, msg_buf, MSG_BUFLEN);
+                    auto nglist = vn::recv_link_state_msg(on_sock, msg_buf, MSG_BUFLEN);
 
                     st.on_link_state(nglist);
 
@@ -117,10 +121,10 @@ int main(int argc, char** argv) {
                 try {
                     // read LSP
                     size_t len;
-                    vn::sockaddr_t recv_from;
+                    vn::sockaddr_in recv_from;
                     if (!udp_sock.read_from(msg_buf, MSG_BUFLEN, &len, &recv_from))
                         throw std::runtime_error("read_all failed");
-                    auto lsp = vn::parse_lsp(msg_buf, len);
+                    auto lsp = vn::parse_lsp_msg(msg_buf, len);
 
                     // ! ensure msg_buf is not misused so that flooding goes on as usual
                     st.on_lsp(lsp, msg_buf, len, &recv_from);

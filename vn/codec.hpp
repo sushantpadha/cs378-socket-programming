@@ -28,7 +28,7 @@ namespace vn {
             return pos_;
         }
 
-        size_t put_sockaddr(const sockaddr_t& sa) {
+        size_t put_sockaddr(const sockaddr_in& sa) {
             put_raw(reinterpret_cast<const uint8_t*>(&sa.sin_addr.s_addr), sizeof(sa.sin_addr.s_addr));
             put_raw(reinterpret_cast<const uint8_t*>(&sa.sin_port), sizeof(sa.sin_port));
             return pos_;
@@ -69,8 +69,8 @@ namespace vn {
             pos_ += len;
         }
 
-        sockaddr_t get_sockaddr() {
-            sockaddr_t a{};
+        sockaddr_in get_sockaddr() {
+            sockaddr_in a{};
             a.sin_family = AF_INET;
             get_raw(reinterpret_cast<uint8_t*>(&a.sin_addr.s_addr), 4);
             get_raw(reinterpret_cast<uint8_t*>(&a.sin_port), 2);
