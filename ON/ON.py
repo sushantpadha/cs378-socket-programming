@@ -268,11 +268,12 @@ def main():
         try:
             changed, last_time = check_change(file, last_time)
             if changed:
-                graph = parser(file)
-                if len(graph) != n:
+                tmp_graph = parser(file)
+                if len(tmp_graph) != n:
                     print("[ERR] Config update rejected: node count changed")
                 else:
                     print("Configuration changed updating LINK-STATE")
+                    graph = tmp_graph
                     print_matrix(graph)
                     if all(i in vn for i in range(n)):
                         send_link_states(graph, vn, clients)
