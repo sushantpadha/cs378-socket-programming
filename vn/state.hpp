@@ -4,6 +4,17 @@
 #include "base_socket.hpp"
 #include "messages.hpp"
 
+// * Local view of the network held by VN --- this is the brain
+//
+// graph_[i][j] (symmetric, indexed by idx (0..25) not id (A..Z)):
+//   0        no link (absent or unknown); prints as -1
+//   > 0      cost of a real link i-j
+//
+// priority order for updation:
+//   - own row:    LINK-STATE from the ON... LSPs do not affect it when I_TRUST_ORACLE is set (README note 1)
+//   - origin row: whole row is replaced by origin's youngest LSP (bcz LSP carries the full link state)
+//   - unreachable nodes S': S'xS' wiped to 0 after every change when THEY_NOT_LIKE_US is set (README note 2)
+
 namespace vn {
     class State {
         UdpSocket& udp_sock;
@@ -13,7 +24,7 @@ namespace vn {
 
         std::array<seqno_t, MAX_NODES> seqnos_{}; // maps index to seqno
         sainfo_map_t nbrs_; // maps letter to sockaddr_in
-        graph_t graph_{}; // takes values 0 (unknown), NO_LINK, or finite (in-between)
+        graph_t graph_{}; // 0 = no link, > 0 = link cost
         size_t num_nodes_{}; // derived from graph
 
         lsp_info_t cached_lsp_;
@@ -26,7 +37,7 @@ namespace vn {
         void on_link_state(const nginfo_list_t& nginfos) {
             LOG_INF("[state] parsed link state; processing...");
 
-            // find self id
+            // find self id (parser guarantees exactly one cost-0 tuple)
             for (auto& nginfo : nginfos) {
                 if (nginfo.cost == 0) {
                     id_ = nginfo.id;
@@ -35,25 +46,22 @@ namespace vn {
                 }
             }
             
-            if (id_ == NO_ID || letter_idx(id_) >= MAX_NODES) {
+            if (!_has_id()) {
                 LOG_ERR("[state] no valid self in link state");
                 return;
             }
 
-            size_t my_idx = vn::letter_idx(id_);
+            size_t my_idx = vn::id2idx(id_);
             _reset_link_state(); // delete neigbour mapping + self row
 
             // update cost graph + neigbour list
             for (auto& nginfo : nginfos) {
-                size_t idx = vn::letter_idx(nginfo.id);
-                if (idx == my_idx || nginfo.cost == 0)
+                size_t idx = vn::id2idx(nginfo.id);
+                if (idx == my_idx)
                     continue;
-                nbrs_[nginfo.id] = nginfo.addr;
+                nbrs_.push_back({nginfo.id, nginfo.addr});
                 graph_[idx][my_idx] = graph_[my_idx][idx] = nginfo.cost;
             }
-
-            // sanity check
-            if (!_in_valid_state()) { throw std::runtime_error("sanity check failed in on_link_state"); }
 
             // other graph update
             if constexpr (THEY_NOT_LIKE_US) _update_connected_graph();
@@ -71,12 +79,11 @@ namespace vn {
                 LOG_INF("[state] ignoring LSP since self state is not valid (no valid id / no neighbours)");
                 return;
             }
-            const auto my_idx = letter_idx(id_);
+            const auto my_idx = id2idx(id_);
 
-            // ignore stale LSP or self LSP
-            const auto origin_idx = letter_idx(lsp.origin);
-            if (lsp.seqno <= seqnos_[origin_idx] || lsp.origin == id_)
+            if (!_is_new_lsp(lsp))
                 return;
+            const auto origin_idx = id2idx(lsp.origin);
 
             // update state -- only graph + seqno
             // assumes LSP contains full link state so zeroes out the rest (except possibly self row entries)
@@ -87,7 +94,7 @@ namespace vn {
             }
 
             for (auto& costinfo : lsp.costs) {
-                size_t idx = vn::letter_idx(costinfo.id);
+                size_t idx = vn::id2idx(costinfo.id);
                 if (I_TRUST_ORACLE && idx == my_idx) continue;
                 graph_[idx][origin_idx] = graph_[origin_idx][idx] = costinfo.cost;
             }
@@ -113,11 +120,7 @@ namespace vn {
             const auto do_labels = true;
 
             auto _print_cost = [](cost_t cost) {
-                if (cost == NO_LINK)
-                    return printf("-1\t");
-                if (cost == 0)
-                    return printf("-1\t");
-                return printf("%2d\t", cost);
+                return is_valid_link(cost) ? printf("%2d\t", cost) : printf("-1\t");
             };
 
             // print every cell as dd and print a header row with letter names A through Z
@@ -167,15 +170,26 @@ private:
 
         // ----------------------------------------------------------------------------------------------------------
 
-        bool _in_valid_state() {
-            return ((id_ != NO_ID) && (letter_idx(id_) < MAX_NODES) && !nbrs_.empty());
+        // id assigned by a LINK-STATE
+        bool _has_id() const {
+            return is_valid_id(id_);
+        }
+
+        // ready to send / process LSPs: id known and at least one neighbour to talk to
+        bool _in_valid_state() const {
+            return _has_id() && !nbrs_.empty();
+        }
+
+        // not our own LSP echoed back, and younger than anything seen from that origin
+        bool _is_new_lsp(const lsp_info_t& lsp) const {
+            return lsp.origin != id_ && lsp.seqno > seqnos_[id2idx(lsp.origin)];
         }
 
         // send to all neighbours, repeat for `reps`; skip address matching `except` if not null
         void _send_to_nbrs(const uint8_t* buf, size_t n, size_t reps, const sockaddr_in* except) {
             for(size_t i = 0; i < reps; i++)
                 for(auto& [id, addr] : nbrs_) {
-                    if (except && addr_eq(&addr, except))
+                    if (except && sockaddr_in_eq(&addr, except))
                         continue;
                     udp_sock.send_to(buf, n, &addr);
                 }
@@ -185,7 +199,7 @@ private:
         void _reset_link_state() {
             nbrs_.clear();
             for(size_t i = 0; i < MAX_NODES; i++) {
-                graph_[letter_idx(id_)][i] = graph_[i][letter_idx(id_)] = 0;
+                graph_[id2idx(id_)][i] = graph_[i][id2idx(id_)] = 0;
             }
             _update_num_nodes();
         }
@@ -194,18 +208,18 @@ private:
         void _update_lsp_cache() {
             costinfo_list_t costs;
 
-            const auto& row = graph_[letter_idx(id_)];
+            const auto& row = graph_[id2idx(id_)];
             for (const auto& [id, sa] : nbrs_) {
-                const auto c = row[letter_idx(id)];
-                if (c != 0 && c != NO_LINK) // for sanity, if c==0|-1 then it aint yo neighbour no mo
-                    costs.push_back({id, row[letter_idx(id)]});
+                const auto c = row[id2idx(id)];
+                if (is_valid_link(c)) // own row may lose a link via an LSP when !I_TRUST_ORACLE
+                    costs.push_back({id, c});
             }
 
             cached_lsp_ = {id_, seq_, costs};
             cached_lsp_len_ = make_lsp_msg(cached_lsp_, cached_lsp_buf_, sizeof(cached_lsp_buf_));
         }
 
-        // go over graph and set num_nodes to be largest set index + 1; never decreases; only used for printing
+        // go over graph and set num_nodes to be largest known (non-0) index + 1; never decreases; only used for printing
         void _update_num_nodes() {
             for (size_t i = 0; i < MAX_NODES; i++) {
                 for (size_t j = 0; j < MAX_NODES; j++) {
@@ -217,20 +231,19 @@ private:
 
         // DFS to find disconnected vertices (S') and mark S'xS' with 0
         void _update_connected_graph() {
-            const auto self = letter_idx(id_);
+            const auto self = id2idx(id_);
             std::array<bool, MAX_NODES> reachable{};
-            std::array<size_t, MAX_NODES> st;
-            size_t top = 0;
-            st[top++] = self;
+            fixed_list_t<size_t> st{};
+            st.push_back(self);
 
             reachable[self] = 1;
             
-            while (top > 0) {
-                const auto v = st[--top];
+            while (!st.empty()) {
+                const auto v = st.back(); st.pop_back();
                 for (size_t i = 0; i < MAX_NODES; ++i)
-                    if (graph_[v][i] != 0 && graph_[v][i] != NO_LINK && !reachable[i]) {
+                    if (is_valid_link(graph_[v][i]) && !reachable[i]) {
                         reachable[i] = 1;
-                        st[top++] = i;
+                        st.push_back(i);
                     }
             }
 

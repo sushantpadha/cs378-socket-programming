@@ -13,7 +13,6 @@ namespace vn {
         return tv;
     }
     
-    constexpr cost_t   NO_LINK = costinfo_t::NO_LINK;
     constexpr letter_t NO_ID   = costinfo_t::NO_ID;
 
     // utilities
@@ -27,11 +26,23 @@ namespace vn {
         return std::string(buf);
     }
 
-    inline size_t letter_idx(letter_t c) {
+    inline size_t id2idx(letter_t c) {
         return static_cast<size_t>(c - 'A');
     }
 
-    inline bool addr_eq(const sockaddr_in* a, const sockaddr_in* b) {
+    // 'A'..'A'+MAX_NODES-1; NO_ID (0) wraps to a huge index so it fails too
+    inline bool is_valid_id(letter_t c) {
+        return id2idx(c) < MAX_NODES;
+    }
+
+    // a real link: any cost > 0; 0 means no link (or self in LINK-STATE)
+    // ! 65535 (i.e. -1 as int16) is accepted as a plain cost; fine since the ON never sends it
+    inline bool is_valid_link(cost_t c) {
+        return c != 0;
+    }
+
+    // compare two sockaddr_in
+    inline bool sockaddr_in_eq(const sockaddr_in* a, const sockaddr_in* b) {
         return ((a->sin_family == b->sin_family) &&
         (a->sin_addr.s_addr == b->sin_addr.s_addr) &&
         (a->sin_port == b->sin_port));

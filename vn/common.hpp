@@ -6,14 +6,11 @@
 #include <unistd.h> 
 #include <sys/stat.h>
 #include <string>
-#include <vector>
 #include <stdexcept>
 #include <cstring>
 #include <iostream>
 #include <chrono>
-#include <map>
 #include <array>
-#include <limits>
 #include <algorithm>
 
 #include "config.hpp"
@@ -40,11 +37,10 @@ namespace vn {
     using addr_t = in_addr;
 
     struct costinfo_t {
-        static constexpr cost_t   NO_LINK = std::numeric_limits<cost_t>::max();
         static constexpr letter_t NO_ID   = 0;
 
         letter_t id{NO_ID};
-        cost_t cost{NO_LINK};
+        cost_t cost{0};
 
         costinfo_t() {};
         costinfo_t(letter_t id, cost_t cost) : id(id), cost(cost) {}
@@ -57,9 +53,28 @@ namespace vn {
         nginfo_t(letter_t id, cost_t cost, sockaddr_in addr) : costinfo_t(id, cost), addr(addr) {}
     };
 
-    using nginfo_list_t = std::vector<nginfo_t>;
-    using costinfo_list_t = std::vector<costinfo_t>;
-    using sainfo_map_t = std::map<letter_t, sockaddr_in>;
+    // fixed-capacity list (no heap!); push_back/pop_back throw on overflow/underflow
+    template <class T, size_t N = MAX_NODES>
+    struct fixed_list_t {
+        static_assert(N > 0);
+
+        std::array<T, N> a{};
+        size_t n = 0;
+        
+        void push_back(const T& v) { if (n >= N) throw std::runtime_error("fixed_list overflow"); a[n++] = v; }
+        void pop_back() { if (n == 0) throw std::runtime_error("fixed_list underflow"); n--; }
+        size_t size() const { return n; }
+        bool empty() const { return n == 0; }
+        void clear() { n = 0; }
+        auto begin() const { return a.begin(); }
+        auto end() const { return a.begin() + n; }
+        auto back() const { return a[n - 1]; }  // ! unsafe
+        auto front() const { return a[0]; } // ! unsafe
+    };
+
+    using nginfo_list_t = fixed_list_t<nginfo_t>;
+    using costinfo_list_t = fixed_list_t<costinfo_t>;
+    using sainfo_map_t = fixed_list_t<std::pair<letter_t, sockaddr_in>>;
     using graph_t = std::array<std::array<cost_t, MAX_NODES>, MAX_NODES>;
 
     struct lsp_info_t {
