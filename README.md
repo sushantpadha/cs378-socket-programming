@@ -1,5 +1,14 @@
 # CS378 Socket Programming
 
+## Team
+
+| Name | Roll no. | GitHub |
+|------|----------|--------|
+| Sushant Padha | 24b1057 | [sushantpadha](https://github.com/sushantpadha) |
+| Keerthi Ishwarya | 24b1038 | [Keerthi-Ishwarya](https://github.com/Keerthi-Ishwarya) |
+
+---
+
 There are two programs:
 
 - The Oracle Node (ON) is written in Python (`ON/ON.py`). It reads a config file with the link costs, listens on TCP port 5000, and tells each node who its neighbours are.
