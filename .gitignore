@@ -27,3 +27,4 @@ lab1/server
 .DS_Store
 
 *.bin
+results/

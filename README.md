@@ -13,6 +13,7 @@ The first VN to connect becomes node A, the second B, and so on. If you edit the
 make                                              # builds bin/vn
 python3 ON/ON.py ON/config.txt                    # start the ON first
 ./bin/vn <my_ip> <my_port> <on_ip> [<on_port>]    # one per node, each with its own port
+./run_vns.sh K IP START_PORT ON_IP [ON_PORT]      # helper: starts K VN's with addrs IP:START_PORT, ... IP:START_PORT + K-1
 ```
 
 Start one VN for each node in the config (`ON/config.txt` has 5). The ON sends nothing until all of them have connected. The ON prints the address it listens on when it starts. Set `LOGLEVEL=0|1|2` in the environment to change how much the VN logs.
